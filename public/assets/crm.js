@@ -215,7 +215,7 @@
     const soon = L.filter((l) => dueState(l) === 'soon');
     const doneToday = L.filter((l) => l.last_activity_at && dayKey(l.last_activity_at) === dayKey(now())).length;
     const kpi = (c, l, v, s, go) => `<button class="kpi" style="--c:${c}" data-go="${go}"><span class="dot"></span><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></button>`;
-    $('#view').innerHTML = `${installBanner()}
+    $('#view').innerHTML = `${installBanner()}${importCard()}
       <div class="kpis">
         ${kpi('#fb7185', 'Overdue follow-ups', over.length, 'call these first', 'over')}
         ${kpi('#fbbf24', 'Due today', today.length, 'scheduled for today', 'today')}
@@ -225,7 +225,7 @@
       <section class="card"><div class="card-head"><div><h3>Follow-ups to do</h3><p>Overdue first, then today's, oldest first</p></div></div>${leadTable([...over, ...today], { empty: 'Nothing due. Nice work!' })}</section>
       <section class="card"><div class="card-head"><div><h3>New leads to call</h3><p>Not contacted yet, newest first${isAdmin() ? '. Unassigned leads are in Admin → Unassigned' : ''}</p></div></div>${leadTable(fresh.slice(0, 50), { empty: 'No new leads waiting.' })}</section>
       <section class="card"><div class="card-head"><div><h3>Coming up this week</h3><p>${soon.length} follow-up(s) in the next 7 days</p></div></div>${leadTable(soon.sort((a, b) => a.next_followup.localeCompare(b.next_followup)), { empty: 'Nothing scheduled this week.' })}</section>`;
-    wireInstallBanner();
+    wireInstallBanner(); wireImport();
     $$('#view .kpi').forEach((k) => k.addEventListener('click', () => { const g = k.dataset.go; if (g === 'leads') { location.hash = '#/leads'; return; } S.filter.due = g === 'new' ? 'new' : g; location.hash = '#/leads'; }));
     wireTable($('#view'));
   }
@@ -288,13 +288,34 @@
     $$('.lcard').forEach((c) => c.addEventListener('click', () => openLead(c.dataset.id)));
   }
 
+  // One-time import of the team's old work from the Google Sheet (admin)
+  const untrackedCount = () => S.leads.filter((l) => !l.sha).length;
+  function importCard() {
+    const n = untrackedCount();
+    if (!isAdmin() || !n) return '';
+    return `<section class="card import-card"><div><h3>Bring in the old work from the Google Sheet</h3><p>${n} lead(s) are not in the CRM yet. This copies each lead's BDE (Handled by), Status, Sub status and call remarks, and adds any BDE named in the sheet who has no account yet. Do this once; after that, update leads here.</p></div><button class="btn green" data-import>Import from sheet</button></section>`;
+  }
+  function wireImport() { $$('[data-import]').forEach((b) => { b.onclick = runImport; }); }
+  function runImport() {
+    confirmBox(`Import ${untrackedCount()} lead(s) from the Google Sheet with their BDE, status, stage and call remarks?`, async () => {
+      const r = await api('POST', '/api/import');
+      await loadUsers(); await loadLeads({ fresh: true });
+      const owners = Object.entries(r.by_owner || {}).map(([k, v]) => `<li><b>${esc(k === 'unassigned' ? 'No BDE in the sheet' : (S.users.find((u) => u.id === k)?.name || k))}</b>: ${v} lead(s)</li>`).join('');
+      setTimeout(() => {
+        $('#modal-card').innerHTML = `<h3>Imported ${r.imported} lead(s)</h3><ul class="steps">${owners}</ul>${r.created_bdes?.length ? `<p>New BDE account(s) created: <b>${esc(r.created_bdes.join(', '))}</b>. Open <b>Team</b> and send each their <b>Invite link</b> so they can sign in.</p>` : ''}${r.unmatched_owners?.length ? `<p class="err">Not matched to a BDE (left unassigned): ${esc(r.unmatched_owners.join(', '))}</p>` : ''}<div class="actions"><button class="ghost" id="m-no">Close</button><a class="btn" href="#/team" id="m-team">Go to Team</a></div>`;
+        $('#modal').hidden = false;
+        $('#m-no').onclick = () => { $('#modal').hidden = true; };
+        $('#m-team').onclick = () => { $('#modal').hidden = true; };
+      }, 50);
+    });
+  }
   function vUnassigned() {
     setHead('Admin', 'Unassigned leads');
     const list = S.leads.filter((l) => !l.owner && inScope(l) && searchMatch(l, S.filter.q)).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     const bdes = S.users.filter((u) => u.active && u.role === 'bde');
-    $('#view').innerHTML = `<section class="card"><div class="card-head"><div><h3>New leads waiting for an owner</h3><p>Tick leads and assign them. BDEs only see leads assigned to them.</p></div>
+    $('#view').innerHTML = `${importCard()}<section class="card"><div class="card-head"><div><h3>New leads waiting for an owner</h3><p>Tick leads and assign them. BDEs only see leads assigned to them.</p></div>
       ${list.length && bdes.length ? `<button class="ghost" id="rr">Share equally between BDEs</button>` : ''}</div><div id="bulk"></div>${leadTable(list, { select: true, empty: 'Every lead has an owner.' })}</section>`;
-    wireTable($('#view')); renderBulk();
+    wireTable($('#view')); renderBulk(); wireImport();
     const rr = $('#rr');
     if (rr) rr.onclick = () => confirmBox(`Share ${list.length} lead(s) equally between ${bdes.map((b) => b.name).join(', ')}?`, async () => {
       const groups = new Map(bdes.map((b) => [b.id, []])); list.forEach((l, i) => groups.get(bdes[i % bdes.length].id).push(l.id));
@@ -335,11 +356,7 @@
     $$('[data-active]').forEach((b) => b.onclick = () => confirmBox(b.dataset.on === '1' ? 'Give this person access again?' : 'Deactivate this person? They are signed out at once and can no longer open the CRM. Their leads stay assigned to them until you reassign them.', async () => { await api('PATCH', `/api/users/${encodeURIComponent(b.dataset.active)}`, { active: b.dataset.on === '1' }); toast('Saved'); await vTeam(); }));
     $$('[data-role]').forEach((s) => s.onchange = async () => { try { await api('PATCH', `/api/users/${encodeURIComponent(s.dataset.role)}`, { role: s.value }); toast('Role updated'); await vTeam(); } catch (e) { fail(e); } });
     const imp = $('#import');
-    if (imp) imp.onclick = () => confirmBox(`Import ${untracked} lead(s) from the Google Sheet? Owners are matched by first name.`, async () => {
-      const r = await api('POST', '/api/import'); toast(`Imported ${r.imported} lead(s)${r.created_bdes?.length ? ` · added BDE(s): ${r.created_bdes.join(', ')}. Send them invite links below.` : ''}`);
-      if (r.unmatched_owners?.length) setTimeout(() => toast(`No team member matched: ${r.unmatched_owners.join(', ')}. Those leads are unassigned.`, true), 3000);
-      await loadLeads({ fresh: true });
-    });
+    if (imp) imp.onclick = runImport;
   }
   // Who may manage whom: the super admin can manage everyone; other admins can manage BDEs and themselves.
   const canManage = (u) => u.id === S.me.id || (!u.super && (u.role !== 'admin' || !!S.me.super));

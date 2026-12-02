@@ -35,6 +35,16 @@ The sheet is only for intake. After the one-time import, update leads in the CRM
 
 Click any lead to call or WhatsApp it, log what happened, change status and stage, set the next follow-up, and see its full history.
 
+## Use it as a phone app
+
+The CRM installs like an app (no Play Store or App Store needed) and has its own phone layout: bottom tab bar, lead cards, full-screen lead panel with big Call and WhatsApp buttons.
+
+- **Android (Chrome):** open the CRM link → tap **Install** on the banner, or ⋮ menu → **Install app**.
+- **iPhone (Safari):** open the CRM link → **Share** → **Add to Home Screen** → **Add**.
+- **Computer (Chrome/Edge):** the install icon in the address bar, or account menu → **Install app**.
+
+Lead data is never stored on the phone: only the app's own files are cached, so it opens fast. When you change `crm.css`/`crm.js`, bump their `?v=` number in `index.html` **and** in `public/sw.js` (and its `VERSION`) so phones pick up the update.
+
 ## Setup on Netlify
 
 1. Create a **private** GitHub repo for the data, e.g. `scope-crm-data` (tick "Add a README").

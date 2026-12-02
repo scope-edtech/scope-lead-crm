@@ -131,7 +131,7 @@
     today: { title: 'Today', icon: 'today' },
     leads: { title: 'Leads', icon: 'leads' },
     pipeline: { title: 'Pipeline', icon: 'pipeline' },
-    unassigned: { title: 'Unassigned', icon: 'inbox', admin: true },
+    unassigned: { title: 'Unassigned', short: 'Assign', icon: 'inbox', admin: true },
     team: { title: 'Team', icon: 'team', admin: true },
     activity: { title: 'Activity', icon: 'activity', admin: true },
   };
@@ -139,24 +139,32 @@
   function renderNav() {
     const due = S.leads.filter(needsAction).length, un = S.leads.filter((l) => !l.owner).length, fresh = S.leads.filter(isNew).length;
     const badge = { today: due ? `<span class="count red">${due}</span>` : '', leads: `<span class="count">${S.leads.length}</span>`, unassigned: un ? `<span class="count amber">${un}</span>` : '' };
-    const link = (k) => `<a href="#/${k}" class="${page() === k ? 'active' : ''}">${svg(PAGES[k].icon)}<span>${PAGES[k].title}</span>${badge[k] || ''}</a>`;
+    const link = (k) => `<a href="#/${k}" class="${page() === k ? 'active' : ''}">${svg(PAGES[k].icon)}<span>${PAGES[k].title}</span>${PAGES[k].short ? `<span class="short">${PAGES[k].short}</span>` : ''}${badge[k] || ''}</a>`;
     $('#nav').innerHTML = ['today', 'leads', 'pipeline'].map(link).join('') + (isAdmin() ? `<div class="nav-sep">Admin</div>` + ['unassigned', 'team', 'activity'].map(link).join('') : '');
     void fresh;
   }
 
   // ---------- views ----------
   function setHead(eyebrow, title) { $('#eyebrow').textContent = eyebrow; $('#title').textContent = title; document.title = `${title} · Scope CRM`; }
+  function labelTables(root = document) {
+    $$('.table', root).forEach((t) => {
+      const heads = $$('thead th', t).map((th) => th.textContent.trim());
+      $$('tbody tr', t).forEach((tr) => [...tr.children].forEach((td, i) => { if (!td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i] || ''); }));
+    });
+  }
   function render() {
     const p = page();
     renderNav(); renderPeriod();
-    ({ today: vToday, leads: vLeads, pipeline: vPipeline, unassigned: vUnassigned, team: vTeam, activity: vActivity })[p]();
+    const r = ({ today: vToday, leads: vLeads, pipeline: vPipeline, unassigned: vUnassigned, team: vTeam, activity: vActivity })[p]();
+    labelTables();
+    if (r && r.then) r.then(() => labelTables());
   }
   const scope = () => (isAdmin() ? 'whole team' : 'your leads');
 
   function leadTable(list, { select = false, showOwner = isAdmin(), empty = 'No leads here.' } = {}) {
     if (!list.length) return `<div class="empty"><b>${esc(empty)}</b></div>`;
     const head = `<tr>${select ? '<th><input type="checkbox" id="sel-all" aria-label="Select all"></th>' : ''}<th>Lead</th><th>Phone</th><th>City</th><th>Qualification</th>${showOwner ? '<th>Owner</th>' : ''}<th>Status</th><th>Stage</th><th>Next follow-up</th><th>Last activity</th><th class="num">Touches</th></tr>`;
-    const rows = list.map((l) => `<tr data-id="${esc(l.id)}" class="${S.selected.has(l.id) ? 'sel' : ''}">${select ? `<td><input type="checkbox" data-sel="${esc(l.id)}" ${S.selected.has(l.id) ? 'checked' : ''} aria-label="Select lead"></td>` : ''}
+    const rows = list.map((l) => `<tr data-id="${esc(l.id)}" class="${S.selected.has(l.id) ? 'sel' : ''}">${select ? `<td class="cb"><input type="checkbox" data-sel="${esc(l.id)}" ${S.selected.has(l.id) ? 'checked' : ''} aria-label="Select lead"></td>` : ''}
       <td class="name-cell"><b>${esc(l.name || '(no name)')}</b><small>${l.no ? '#' + l.no + ' · ' : ''}${l.created ? fmtD(l.created) : ''}</small></td>
       <td>${esc(l.phone)}</td><td>${esc(l.city)}</td><td>${esc(l.qualification)}</td>
       ${showOwner ? `<td>${l.owner ? `<span class="who">${avatar(l.owner, l.owner_name, 'sm')}${esc(l.owner_name)}</span>` : '<span class="muted">Unassigned</span>'}</td>` : ''}
@@ -206,7 +214,7 @@
     const soon = L.filter((l) => dueState(l) === 'soon');
     const doneToday = L.filter((l) => l.last_activity_at && dayKey(l.last_activity_at) === dayKey(now())).length;
     const kpi = (c, l, v, s, go) => `<button class="kpi" style="--c:${c}" data-go="${go}"><span class="dot"></span><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></button>`;
-    $('#view').innerHTML = `
+    $('#view').innerHTML = `${installBanner()}
       <div class="kpis">
         ${kpi('#fb7185', 'Overdue follow-ups', over.length, 'call these first', 'over')}
         ${kpi('#fbbf24', 'Due today', today.length, 'scheduled for today', 'today')}
@@ -216,6 +224,7 @@
       <section class="card"><div class="card-head"><div><h3>Follow-ups to do</h3><p>Overdue first, then today's, oldest first</p></div></div>${leadTable([...over, ...today], { empty: 'Nothing due. Nice work!' })}</section>
       <section class="card"><div class="card-head"><div><h3>New leads to call</h3><p>Not contacted yet, newest first${isAdmin() ? '. Unassigned leads are in Admin → Unassigned' : ''}</p></div></div>${leadTable(fresh.slice(0, 50), { empty: 'No new leads waiting.' })}</section>
       <section class="card"><div class="card-head"><div><h3>Coming up this week</h3><p>${soon.length} follow-up(s) in the next 7 days</p></div></div>${leadTable(soon.sort((a, b) => a.next_followup.localeCompare(b.next_followup)), { empty: 'Nothing scheduled this week.' })}</section>`;
+    wireInstallBanner();
     $$('#view .kpi').forEach((k) => k.addEventListener('click', () => { const g = k.dataset.go; if (g === 'leads') { location.hash = '#/leads'; return; } S.filter.due = g === 'new' ? 'new' : g; location.hash = '#/leads'; }));
     wireTable($('#view'));
   }
@@ -453,6 +462,38 @@
     if (own) { own.onchange = () => { $('#d-assign').disabled = own.value === (l.owner || ''); }; $('#d-assign').onclick = async () => { try { await api('POST', '/api/assign', { ids: [l.id], owner: own.value || null }); toast('Owner changed'); await openLead(l.id); loadLeads({ fresh: true }); } catch (e) { fail(e); } }; }
   }
 
+  // ---------- install as an app ----------
+  let installPrompt = null;
+  const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const canInstall = () => !isStandalone() && (!!installPrompt || isIOS());
+  function updateInstall() {
+    const item = $('#install-item'); if (item) item.hidden = !canInstall();
+    const ban = $('#install-banner'); if (ban && !canInstall()) ban.remove();
+  }
+  function installBanner() {
+    if (!canInstall() || localStorage.getItem('crm-install-dismissed')) return '';
+    return `<section class="card install-banner" id="install-banner"><img src="/icons/icon-192.png" alt="" width="44" height="44"><div><b>Install Scope CRM on this ${isIOS() ? 'iPhone' : 'device'}</b><span>Opens full screen from your home screen, like an app.</span></div><button class="btn" id="ib-go">Install</button><button class="icon-btn" id="ib-x" aria-label="Dismiss">${svg('close')}</button></section>`;
+  }
+  function wireInstallBanner() {
+    const go = $('#ib-go'), x = $('#ib-x');
+    if (go) go.onclick = install;
+    if (x) x.onclick = () => { localStorage.setItem('crm-install-dismissed', '1'); $('#install-banner')?.remove(); };
+  }
+  async function install() {
+    if (installPrompt) { installPrompt.prompt(); try { await installPrompt.userChoice; } catch { /* ignore */ } installPrompt = null; updateInstall(); return; }
+    if (isIOS()) {
+      const m = $('#modal');
+      $('#modal-card').innerHTML = `<h3>Add Scope CRM to your Home Screen</h3>
+        <ol class="steps"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button <span class="share-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg></span> at the bottom.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. Open Scope CRM from its new icon.</li></ol>
+        <div class="actions"><button class="btn" id="m-no">Got it</button></div>`;
+      m.hidden = false; $('#m-no').onclick = () => { m.hidden = true; };
+    }
+  }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; updateInstall(); if (S.me && page() === 'today' && !$('#install-banner')) render(); });
+  window.addEventListener('appinstalled', () => { installPrompt = null; updateInstall(); toast('Scope CRM is installed. Open it from your home screen.'); });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+
   // ---------- small dialogs ----------
   function confirmBox(text, action) {
     const m = $('#modal');
@@ -482,6 +523,7 @@
       return;
     }
     $('#auth').hidden = true; $('#app').hidden = false;
+    updateInstall();
     $('#me-name').textContent = S.me.name; $('#me-role').textContent = S.me.role === 'admin' ? 'Admin' : 'BDE';
     $('#me-avatar').textContent = initials(S.me.name); $('#me-avatar').style.setProperty('--c', colorFor(S.me.id));
     if (!/^#\/[a-z]+/.test(location.hash) || location.hash.startsWith('#/invite')) location.hash = '#/today';
@@ -503,6 +545,7 @@
     document.addEventListener('click', () => { $('#menu').hidden = true; });
     $('#menu').onclick = async (e) => {
       const act = e.target.closest('button')?.dataset.act; if (!act) return;
+      if (act === 'install') install();
       if (act === 'theme') { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; localStorage.setItem('scope-crm-theme', n); }
       if (act === 'password') passwordBox();
       if (act === 'logout') { await api('POST', '/api/logout').catch(() => {}); S.me = null; S.leads = []; location.hash = '#/'; showAuth('login'); }

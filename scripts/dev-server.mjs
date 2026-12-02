@@ -19,7 +19,7 @@ if (existsSync(envFile)) for (const line of readFileSync(envFile, 'utf8').split(
 if (process.env.DATA_DIR) process.env.DATA_DIR = resolve(root, process.env.DATA_DIR);
 
 const api = (await import(pathToFileURL(join(root, 'netlify/functions/api.mjs')).href)).default;
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${port}`);

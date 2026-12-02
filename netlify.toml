@@ -1,0 +1,22 @@
+# Scope CRM on Netlify: static app in /public, API in netlify/functions/api.mjs (/api/*).
+# Environment variables (Project configuration > Environment variables):
+#   GITHUB_TOKEN  fine-grained token: Contents read & write on the data repo only
+#   DATA_REPO     e.g. 7rohank/scope-crm-data   (must be PRIVATE)
+#   SHEET_ID      Google Sheet id               SHEET_GID  tab id of Sheet 2
+#   SETUP_CODE    one-time code to create the first admin account
+[build]
+  publish = "public"
+  command = ""
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "same-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"

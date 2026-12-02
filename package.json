@@ -1,0 +1,6 @@
+{
+  "name": "scope-crm",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}

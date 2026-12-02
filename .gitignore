@@ -1,0 +1,6 @@
+.env
+.data/
+node_modules/
+.netlify/
+Thumbs.db
+.DS_Store

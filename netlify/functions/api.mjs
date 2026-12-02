@@ -30,11 +30,13 @@ async function loadUsers(fresh = false) {
   if (!fresh && memo.users && Date.now() - memo.users.at < TTL) return memo.users;
   const r = await getStore().get('users.json');
   memo.users = { at: Date.now(), users: r?.data?.users || [], sha: r?.sha || null };
+  lastUsers = memo.users.users;
   return memo.users;
 }
 async function saveUsers(users, sha, message) {
   const newSha = await getStore().put('users.json', { users }, sha, message);
   memo.users = { at: Date.now(), users, sha: newSha };
+  lastUsers = users;
 }
 async function loadFiles(fresh = false) {
   if (!fresh && memo.files && Date.now() - memo.files.at < TTL) return memo.files.map;
@@ -69,7 +71,10 @@ async function startSession(req, user, extra = {}) {
   const token = signSession({ uid: user.id, sv: user.sv || 0, exp: Date.now() + SESSION_DAYS * 864e5 }, await sessionSecret());
   return json({ user: publicMe(user), ...extra }, 200, { 'set-cookie': sessionCookie(req, token, SESSION_DAYS * 86400) });
 }
-const publicMe = (u) => ({ id: u.id, name: u.name, email: u.email || '', role: u.role });
+const superId = (users) => (users.find((u) => u.super) || users.find((u) => u.role === 'admin'))?.id || null;
+let lastUsers = [];
+const isSuper = (u) => !!u && u.role === 'admin' && u.id === superId(lastUsers);
+const publicMe = (u) => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, super: isSuper(u) });
 const publicUser = (u) => ({ ...publicMe(u), active: !!u.active, has_password: !!u.pass, invite_pending: !!u.invite && u.invite.exp > Date.now(), invite_expires: u.invite?.exp || null });
 const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'user';
 const inviteUrl = (req, token) => `${new URL(req.url).origin}/#/invite/${token}`;
@@ -127,7 +132,7 @@ async function route(req, path, method) {
     if (!name) throw new HttpError(400, 'Enter your name.');
     if (!validEmail(email)) throw new HttpError(400, 'That email does not look right.');
     if (problem) throw new HttpError(400, problem);
-    const user = { id: slug(name), name, email, role: 'admin', active: true, sv: 0, pass: hashPassword(p.password), created: new Date().toISOString() };
+    const user = { id: slug(name), name, email, role: 'admin', super: true, active: true, sv: 0, pass: hashPassword(p.password), created: new Date().toISOString() };
     await saveUsers([user], sha, `Setup: first admin ${user.id}`);
     return startSession(req, user);
   }
@@ -190,18 +195,25 @@ async function route(req, path, method) {
     }
     const u = users.find((x) => x.id === b);
     if (!u) throw new HttpError(404, 'User not found.');
+    const guardAdminTarget = () => {
+      if (isSuper(u) && u.id !== me.id) throw new HttpError(403, 'The super admin account can only be changed by the super admin.');
+      if (u.role === 'admin' && u.id !== me.id && !isSuper(me)) throw new HttpError(403, 'Only the super admin can change other admins.');
+    };
     if (method === 'POST' && c === 'invite') {
+      guardAdminTarget();
       const { token, invite } = newInvite();
       await saveUsers(users.map((x) => (x.id === u.id ? { ...x, invite } : x)), sha, `${me.id} sent a new invite to ${u.id}`);
       return json({ invite_url: inviteUrl(req, token) });
     }
     if (method === 'PATCH') {
+      guardAdminTarget();
       const p = await body(req), next = { ...u };
       if ('name' in p) { next.name = str(p.name, 60); if (!next.name) throw new HttpError(400, 'Enter a name.'); }
       if ('email' in p) { next.email = str(p.email, 120).toLowerCase(); if (!validEmail(next.email)) throw new HttpError(400, 'That email does not look right.'); }
       if ('role' in p && ROLES.includes(p.role)) next.role = p.role;
       if ('active' in p) next.active = !!p.active;
       if (u.id === me.id && (!next.active || next.role !== 'admin')) throw new HttpError(400, 'You cannot remove your own admin access.');
+      if (isSuper(u) && (!next.active || next.role !== 'admin')) throw new HttpError(400, 'The super admin cannot be deactivated or made a BDE.');
       if (next.role !== u.role || next.active !== u.active) next.sv = (u.sv || 0) + 1;
       await saveUsers(users.map((x) => (x.id === u.id ? next : x)), sha, `${me.id} updated ${u.id}`);
       return json({ user: publicUser(next) });
@@ -297,6 +309,20 @@ async function route(req, path, method) {
     for (let i = 0; i < files.length; i += 100) await getStore().putMany(files.slice(i, i + 100), `${me.id} imported ${Math.min(100, files.length - i)} lead(s) from the sheet`);
     forgetFiles();
     return json({ ok: true, imported: files.length, unmatched_owners: [...unmatched] });
+  }
+
+  // --- my alerts: leads assigned to me by someone else (last 14 days, or since ?since=)
+  if (a === 'notifications' && method === 'GET') {
+    const sinceQ = Date.parse(new URL(req.url).searchParams.get('since') || '');
+    const since = Number.isNaN(sinceQ) ? Date.now() - 14 * 864e5 : Math.max(sinceQ, Date.now() - 30 * 864e5);
+    const { users } = await loadUsers();
+    const names = new Map(users.map((u) => [u.id, u.name]));
+    const items = [];
+    for (const { lead, file } of await allLeads()) for (const x of file?.data?.activities || []) {
+      if (x.type === 'assign' && x.changes?.owner?.[1] === me.id && x.by !== me.id && Date.parse(x.at) >= since) items.push({ kind: 'assigned', id: x.id, at: x.at, by_name: names.get(x.by) || x.by, lead_id: lead.id, lead_name: lead.name, lead_no: lead.no });
+    }
+    items.sort((x, y) => y.at.localeCompare(x.at));
+    return json({ items: items.slice(0, 50) });
   }
 
   // --- team activity feed (admin)

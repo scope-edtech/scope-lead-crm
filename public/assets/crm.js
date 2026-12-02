@@ -121,6 +121,7 @@
     } catch (e) { $('#synced').textContent = 'Retrying…'; $('#synced').className = 'err'; if (!quiet) fail(e); return; }
     finally { loading = false; $('#refresh').classList.remove('spin'); }
     tickSynced(); renderNav(); if (!S.dirty) render();
+    loadAlerts();
   }
   async function loadUsers() { if (S.me?.role === 'admin') { try { S.users = (await api('GET', '/api/users')).users; } catch (e) { fail(e); } } }
   function tickSynced() { if (S.synced && $('#synced').className !== 'err') $('#synced').textContent = rel(new Date(S.synced).toISOString()); }
@@ -312,17 +313,17 @@
     $('#view').innerHTML = `
       <div class="stat-row">${people.map((u) => { const s = stats(u.id); return `<section class="card bde"><div class="bde-top">${avatar(u.id, u.name)}<div><b>${esc(u.name)}</b><small>${s.total} leads${periodOn() ? ' · ' + esc(periodLabel()) : ''}</small></div></div>
         <div class="minis"><div><b>${s.today}</b><span>Worked today</span></div><div class="${s.over ? 'red' : ''}"><b>${s.over}</b><span>Overdue</span></div><div><b>${s.fresh}</b><span>Not contacted</span></div><div class="green"><b>${s.warm}</b><span>Warm</span></div><div><b>${s.meet}</b><span>Meetings</span></div><div class="green"><b>${s.won}</b><span>Enrolled</span></div></div></section>`; }).join('') || '<section class="card"><div class="empty"><b>No BDEs yet</b>Add your team below.</div></section>'}</div>
-      <section class="card"><div class="card-head"><div><h3>Team members</h3><p>Add people, send invite links, change roles or deactivate access</p></div></div>
+      <section class="card"><div class="card-head"><div><h3>Team members</h3><p>Any admin can add BDEs and admins. Only the super admin can change or deactivate other admins.</p></div></div>
         <form class="form-row" id="add-user"><label class="field">Name<input type="text" name="name" required maxlength="60" placeholder="e.g. Janhavi"></label>
           <label class="field">Email (optional)<input type="email" name="email" maxlength="120" placeholder="name@company.com"></label>
           <label class="field">Role<select name="role"><option value="bde">BDE</option><option value="admin">Admin</option></select></label>
           <button class="btn">${svg('plus')}Add</button></form>
         <div id="invite-box"></div>
         <div class="table-wrap" style="margin-top:14px;max-height:none"><table class="table"><thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
-        ${S.users.map((u) => `<tr style="cursor:default"><td><span class="who">${avatar(u.id, u.name, 'sm')}<b>${esc(u.name)}</b></span></td><td class="muted">${esc(u.id)}</td><td>${esc(u.email || '—')}</td>
-          <td><select data-role="${esc(u.id)}" style="width:auto;height:32px" ${u.id === S.me.id ? 'disabled' : ''}><option value="bde" ${u.role === 'bde' ? 'selected' : ''}>BDE</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
-          <td>${statusOf(u)}</td><td style="text-align:right"><button class="ghost sm" data-invite="${esc(u.id)}">${u.has_password ? 'Reset password link' : 'Invite link'}</button>
-          ${u.id !== S.me.id ? `<button class="ghost sm ${u.active ? 'danger' : ''}" data-active="${esc(u.id)}" data-on="${u.active ? 0 : 1}">${u.active ? 'Deactivate' : 'Reactivate'}</button>` : ''}</td></tr>`).join('')}
+        ${S.users.map((u) => { const can = canManage(u); return `<tr style="cursor:default"><td><span class="who">${avatar(u.id, u.name, 'sm')}<b>${esc(u.name)}</b>${u.super ? '<span class="tag super">Super admin</span>' : ''}</span></td><td class="muted">${esc(u.id)}</td><td>${esc(u.email || '—')}</td>
+          <td><select data-role="${esc(u.id)}" style="width:auto;height:32px" ${u.id === S.me.id || u.super || !can ? 'disabled' : ''}><option value="bde" ${u.role === 'bde' ? 'selected' : ''}>BDE</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></td>
+          <td>${statusOf(u)}</td><td style="text-align:right">${can ? `<button class="ghost sm" data-invite="${esc(u.id)}">${u.has_password ? 'Reset password link' : 'Invite link'}</button>` : '<span class="muted small">Only the super admin can change this</span>'}
+          ${u.id !== S.me.id && can && !u.super ? `<button class="ghost sm ${u.active ? 'danger' : ''}" data-active="${esc(u.id)}" data-on="${u.active ? 0 : 1}">${u.active ? 'Deactivate' : 'Reactivate'}</button>` : ''}</td></tr>`; }).join('')}
         </tbody></table></div></section>
       <section class="card"><div class="card-head"><div><h3>Bring in work from the Google Sheet</h3><p>${untracked ? `${untracked} lead(s) are not in the CRM yet. Import copies their owner (Handled by), Status, Sub status and call remarks once. After that, update leads here, not in the sheet.` : 'Every lead from the sheet is already in the CRM. New leads appear automatically.'}</p></div>
         ${untracked ? '<button class="btn green" id="import">Import from sheet</button>' : ''}</div></section>`;
@@ -340,6 +341,8 @@
       await loadLeads({ fresh: true });
     });
   }
+  // Who may manage whom: the super admin can manage everyone; other admins can manage BDEs and themselves.
+  const canManage = (u) => u.id === S.me.id || (!u.super && (u.role !== 'admin' || !!S.me.super));
   function showInvite(name, url) {
     const box = $('#invite-box'); if (!box) return;
     box.innerHTML = `<div class="invite"><b>Send this link to ${esc(name || 'them')}</b><code>${esc(url)}</code><button class="ghost sm" id="copy-inv">${svg('copy')}Copy</button><span class="muted small" style="width:100%">It works once and expires in 7 days. They choose their own password with it.</span></div>`;
@@ -462,6 +465,99 @@
     if (own) { own.onchange = () => { $('#d-assign').disabled = own.value === (l.owner || ''); }; $('#d-assign').onclick = async () => { try { await api('POST', '/api/assign', { ids: [l.id], owner: own.value || null }); toast('Owner changed'); await openLead(l.id); loadLeads({ fresh: true }); } catch (e) { fail(e); } }; }
   }
 
+  // ---------- reminders & alerts (in the app only) ----------
+  // Follow-up reminders come from the leads themselves; "assigned to you" comes from /api/notifications.
+  // Admins also hear about brand-new leads waiting for an owner.
+  const N = { assigned: [], seen: 0 };
+  const nKey = (k) => `crm-${k}-${S.me?.id}`;
+  const seenAt = () => Number(localStorage.getItem(nKey('seen')) || 0);
+  async function loadAlerts() {
+    if (!S.me) return;
+    try { N.assigned = (await api('GET', '/api/notifications')).items; } catch { /* keep the last list */ }
+    renderBell(); popAlerts(); dailySummary();
+  }
+  function alertGroups() {
+    const t = now();
+    const mine = S.leads;
+    const soon = mine.filter((l) => l.next_followup && Date.parse(l.next_followup) >= t && Date.parse(l.next_followup) - t <= 60 * 60000).sort((a, b) => a.next_followup.localeCompare(b.next_followup));
+    const over = mine.filter((l) => dueState(l) === 'over').sort((a, b) => a.next_followup.localeCompare(b.next_followup));
+    const today = mine.filter((l) => dueState(l) === 'today' && !soon.includes(l));
+    const fresh = isAdmin() ? mine.filter((l) => !l.owner && l.created && Date.parse(l.created) > now() - 3 * 864e5).sort((a, b) => b.created.localeCompare(a.created)) : [];
+    return { soon, over, today, assigned: N.assigned, fresh };
+  }
+  function unseenCount(g) {
+    const s = seenAt();
+    return g.soon.length + g.over.length + g.assigned.filter((x) => Date.parse(x.at) > s).length + g.fresh.filter((l) => Date.parse(l.created) > s).length;
+  }
+  function renderBell() {
+    const g = alertGroups(), n = unseenCount(g), b = $('#bell-n');
+    if (!b) return;
+    b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
+    $('#bell').classList.toggle('ring', !!(g.soon.length || g.over.length));
+    if (!$('#npanel').hidden) renderPanel();
+  }
+  function renderPanel() {
+    const g = alertGroups(), s = seenAt();
+    const item = (cls, title, sub, id, isNew) => `<button class="nitem ${cls}" data-id="${esc(id)}"><span class="ndot"></span><span class="ntext"><b>${title}</b><small>${sub}</small></span>${isNew ? '<span class="nnew">New</span>' : ''}</button>`;
+    const sec = (title, items) => (items.length ? `<div class="nsec">${title}</div>${items.join('')}` : '');
+    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    $('#npanel').innerHTML = `<div class="nhead"><b>Reminders</b><a href="#/today" id="n-today">Open Today</a></div><div class="nbody">
+      ${sec('Due within the hour', g.soon.map((l) => item('soon', esc(l.name || 'Lead'), `Follow-up ${esc(rel(l.next_followup))} · ${esc(fmtDT(l.next_followup))}`, l.id)))}
+      ${sec(`Overdue (${g.over.length})`, g.over.slice(0, 15).map((l) => item('over', esc(l.name || 'Lead'), `Was due ${esc(rel(l.next_followup))}${isAdmin() && l.owner_name ? ' · ' + esc(l.owner_name) : ''}`, l.id)))}
+      ${sec(`Later today (${g.today.length})`, g.today.slice(0, 15).map((l) => item('today', esc(l.name || 'Lead'), `At ${esc(new Date(l.next_followup).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}`, l.id)))}
+      ${sec('Assigned to you', g.assigned.slice(0, 15).map((x) => item('assigned', esc(x.lead_name || 'Lead'), `${esc(x.by_name)} assigned it to you · ${esc(rel(x.at))}`, x.lead_id, Date.parse(x.at) > s)))}
+      ${sec('New leads waiting for an owner', g.fresh.slice(0, 15).map((l) => item('fresh', esc(l.name || 'Lead'), `${esc(l.city)} · came in ${esc(rel(l.created))}`, l.id, Date.parse(l.created) > s)))}
+      ${!g.soon.length && !g.over.length && !g.today.length && !g.assigned.length && !g.fresh.length ? '<div class="empty"><b>All clear</b>No reminders right now.</div>' : ''}
+    </div>
+    <div class="nfoot">${perm === 'default' ? '<button class="btn wide" id="n-perm">Turn on pop-up alerts</button><small>Get a pop-up 10 minutes before each follow-up and when a lead is assigned to you, while the CRM is open.</small>'
+      : perm === 'granted' ? '<small>Pop-up alerts are on while the CRM is open.</small>' : perm === 'denied' ? '<small>Pop-up alerts are blocked in this browser\'s site settings.</small>' : ''}</div>`;
+    $$('#npanel .nitem').forEach((b) => b.onclick = () => { closePanel(); openLead(b.dataset.id); });
+    $('#n-today').onclick = () => closePanel();
+    const pb = $('#n-perm');
+    if (pb) pb.onclick = async () => { try { await Notification.requestPermission(); } catch { /* ignore */ } renderPanel(); if (Notification.permission === 'granted') toast('Pop-up alerts are on'); };
+  }
+  function openPanel() { $('#npanel').hidden = false; renderPanel(); localStorage.setItem(nKey('seen'), String(now())); setTimeout(renderBell, 50); }
+  function closePanel() { $('#npanel').hidden = true; renderBell(); }
+
+  // pop-up alerts (only while the app is open, in any tab or as the installed app)
+  async function notify(title, body, url, tag) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const opts = { body, tag, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url } };
+    try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) { await reg.showNotification(title, opts); return; } } catch { /* fall back */ }
+    try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); location.hash = url.replace(/^\/?/, '').replace(/^#?/, '#'); }; } catch { /* ignore */ }
+  }
+  function popAlerts() {
+    const done = new Set(JSON.parse(localStorage.getItem(nKey('popped')) || '[]'));
+    const mark = (k) => { done.add(k); };
+    const t = now();
+    for (const l of S.leads) {
+      if (!l.next_followup) continue;
+      const due = Date.parse(l.next_followup), k = `f:${l.id}:${l.next_followup}`;
+      if (due - t <= 10 * 60000 && due - t > -5 * 60000 && !done.has(k)) { mark(k); notify(`Follow-up ${due > t ? 'in ' + Math.max(1, Math.round((due - t) / 60000)) + ' min' : 'now'}: ${l.name || 'lead'}`, `${l.phone || ''} · ${l.city || ''}${l.sub_status ? ' · ' + l.sub_status : ''}`, `/#/today`, k); }
+    }
+    for (const x of N.assigned) {
+      const k = `a:${x.id}`;
+      if (!done.has(k) && Date.parse(x.at) > t - 15 * 60000) { mark(k); notify(`New lead assigned to you: ${x.lead_name || 'lead'}`, `Assigned by ${x.by_name}`, '/#/today', k); }
+      else done.add(k);
+    }
+    localStorage.setItem(nKey('popped'), JSON.stringify([...done].slice(-400)));
+  }
+  // "Your day" summary: once per day, on the first open
+  function dailySummary() {
+    const k = nKey('daily'), today = dayKey(now());
+    if (localStorage.getItem(k) === today || !S.leads.length || !$('#modal').hidden) return;
+    localStorage.setItem(k, today);
+    const g = alertGroups(), fresh = S.leads.filter(isNew).length, newAssigned = N.assigned.filter((x) => dayKey(x.at) === today || Date.parse(x.at) > seenAt()).length;
+    const first = (S.me.name || '').split(' ')[0];
+    const row = (n, label, cls) => `<div class="sum ${cls}"><b>${n}</b><span>${label}</span></div>`;
+    $('#modal-card').innerHTML = `<h3>Your day, ${esc(first)}</h3><p class="muted small" style="margin:0">${esc(new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
+      <div class="sums">${row(g.over.length, 'Overdue follow-ups', 'red')}${row(g.today.length + g.soon.length, 'Follow-ups today', 'amber')}${row(fresh, 'New leads to call', 'blue')}${isAdmin() ? row(S.leads.filter((l) => !l.owner).length, 'Waiting for an owner', 'grey') : row(newAssigned, 'Newly assigned to you', 'green')}</div>
+      <div class="actions"><button class="ghost" id="m-no">Later</button><button class="btn" id="m-yes">Start with follow-ups</button></div>`;
+    $('#modal').hidden = false;
+    $('#m-no').onclick = () => { $('#modal').hidden = true; };
+    $('#m-yes').onclick = () => { $('#modal').hidden = true; location.hash = '#/today'; };
+  }
+
   // ---------- install as an app ----------
   let installPrompt = null;
   const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -524,7 +620,7 @@
     }
     $('#auth').hidden = true; $('#app').hidden = false;
     updateInstall();
-    $('#me-name').textContent = S.me.name; $('#me-role').textContent = S.me.role === 'admin' ? 'Admin' : 'BDE';
+    $('#me-name').textContent = S.me.name; $('#me-role').textContent = S.me.super ? 'Super admin' : S.me.role === 'admin' ? 'Admin' : 'BDE';
     $('#me-avatar').textContent = initials(S.me.name); $('#me-avatar').style.setProperty('--c', colorFor(S.me.id));
     if (!/^#\/[a-z]+/.test(location.hash) || location.hash.startsWith('#/invite')) location.hash = '#/today';
     await Promise.all([loadUsers(), loadLeads()]);
@@ -541,6 +637,10 @@
     $('#p-day').onchange = (e) => { const d = e.target.value; setPeriod(d ? { day: d, year: d.slice(0, 4), month: d.slice(5, 7) } : { day: '' }); };
     $('#p-clear').onclick = () => setPeriod({ year: '', month: '', day: '' });
     $('#q').addEventListener('input', (e) => { S.filter.q = e.target.value.trim().toLowerCase(); render(); });
+    $('#bell').onclick = (e) => { e.stopPropagation(); $('#menu').hidden = true; $('#npanel').hidden ? openPanel() : closePanel(); };
+    $('#npanel').onclick = (e) => e.stopPropagation();
+    document.addEventListener('click', () => { if (!$('#npanel').hidden) closePanel(); });
+    setInterval(() => { if (S.me) { renderBell(); popAlerts(); } }, 30000);
     $('#menu-btn').onclick = (e) => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
     document.addEventListener('click', () => { $('#menu').hidden = true; });
     $('#menu').onclick = async (e) => {
@@ -551,7 +651,7 @@
       if (act === 'logout') { await api('POST', '/api/logout').catch(() => {}); S.me = null; S.leads = []; location.hash = '#/'; showAuth('login'); }
     };
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { if (!$('#modal').hidden) $('#modal').hidden = true; else if (S.drawer) closeDrawer(); }
+      if (e.key === 'Escape') { if (!$('#npanel').hidden) closePanel(); else if (!$('#modal').hidden) $('#modal').hidden = true; else if (S.drawer) closeDrawer(); }
       if (e.key === '/' && !e.target.closest('input, textarea, select') && S.me) { e.preventDefault(); $('#q').focus(); }
     });
     window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });

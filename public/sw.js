@@ -2,8 +2,8 @@
  * - App files (page, styles, script, icons): served from the phone's cache, refreshed in the background.
  * - /api/*: always from the network, never cached (lead data and sign-in stay live and private).
  */
-const VERSION = 'scope-crm-v4';
-const SHELL = ['/', '/index.html', '/assets/crm.css?v=4', '/assets/crm.js?v=4', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const VERSION = 'scope-crm-v5';
+const SHELL = ['/', '/index.html', '/assets/crm.css?v=5', '/assets/crm.js?v=5', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -11,6 +11,16 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+// Tapping a reminder opens (or focuses) the app on that page
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/#/today';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) if (new URL(c.url).origin === location.origin) { c.navigate(url).catch(() => {}); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });
 
 self.addEventListener('fetch', (e) => {

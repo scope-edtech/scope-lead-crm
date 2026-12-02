@@ -467,7 +467,7 @@
   }
 
   function init() {
-    const t = localStorage.getItem('scope-theme'); if (t) document.documentElement.dataset.theme = t;
+    const t = localStorage.getItem('scope-crm-theme'); if (t) document.documentElement.dataset.theme = t;
     window.addEventListener('hashchange', () => { if (location.hash.startsWith('#/invite')) { boot(); return; } if (S.me) { S.selected.clear(); render(); } });
     $('#refresh').onclick = () => loadLeads({ fresh: true, quiet: false });
     $('#scrim').onclick = () => closeDrawer();
@@ -476,7 +476,7 @@
     document.addEventListener('click', () => { $('#menu').hidden = true; });
     $('#menu').onclick = async (e) => {
       const act = e.target.closest('button')?.dataset.act; if (!act) return;
-      if (act === 'theme') { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; localStorage.setItem('scope-theme', n); }
+      if (act === 'theme') { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; localStorage.setItem('scope-crm-theme', n); }
       if (act === 'password') passwordBox();
       if (act === 'logout') { await api('POST', '/api/logout').catch(() => {}); S.me = null; S.leads = []; location.hash = '#/'; showAuth('login'); }
     };

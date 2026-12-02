@@ -6,7 +6,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const POLL_MS = 60000;
 
-  const S = { me: null, opt: null, leads: [], users: [], synced: 0, filter: { status: 'all', stage: '', owner: '', due: '', q: '' }, selected: new Set(), drawer: null, dirty: false };
+  const S = { me: null, opt: null, leads: [], users: [], synced: 0, filter: { status: 'all', stage: '', owner: '', due: '', q: '' }, period: { year: '', month: '', day: '' }, selected: new Set(), drawer: null, dirty: false };
 
   const ICON = {
     today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -148,7 +148,7 @@
   function setHead(eyebrow, title) { $('#eyebrow').textContent = eyebrow; $('#title').textContent = title; document.title = `${title} · Scope CRM`; }
   function render() {
     const p = page();
-    renderNav();
+    renderNav(); renderPeriod();
     ({ today: vToday, leads: vLeads, pipeline: vPipeline, unassigned: vUnassigned, team: vTeam, activity: vActivity })[p]();
   }
   const scope = () => (isAdmin() ? 'whole team' : 'your leads');
@@ -170,6 +170,28 @@
     $$('input[data-sel]', root).forEach((cb) => cb.addEventListener('change', () => { cb.checked ? S.selected.add(cb.dataset.sel) : S.selected.delete(cb.dataset.sel); cb.closest('tr').classList.toggle('sel', cb.checked); renderBulk(); }));
     const all = $('#sel-all', root);
     if (all) all.addEventListener('change', () => { $$('input[data-sel]', root).forEach((cb) => { cb.checked = all.checked; all.checked ? S.selected.add(cb.dataset.sel) : S.selected.delete(cb.dataset.sel); cb.closest('tr').classList.toggle('sel', all.checked); }); renderBulk(); });
+  }
+  // Lead-date filter (Year > Month > specific date). Dates are the lead's IST date (YYYY-MM-DD).
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const inPeriod = (date) => { const p = S.period; if (!date) return !p.year && !p.day; if (p.day) return date === p.day; if (p.year && !date.startsWith(p.year)) return false; if (p.month && date.slice(5, 7) !== p.month) return false; return true; };
+  const periodOn = () => !!(S.period.year || S.period.day);
+  const periodLabel = () => { const p = S.period; if (p.day) return new Date(p.day + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }); if (p.month) return `${MONTHS[+p.month - 1]} ${p.year}`; if (p.year) return p.year; return 'All dates'; };
+  const inScope = (l) => inPeriod(l.date);
+  function renderPeriod() {
+    const box = $('#period'); if (!box) return;
+    box.hidden = page() === 'today';
+    const dates = S.leads.map((l) => l.date).filter(Boolean);
+    const years = [...new Set(dates.map((d) => d.slice(0, 4)))].sort().reverse();
+    const p = S.period;
+    if (p.year && !years.includes(p.year)) years.unshift(p.year);
+    $('#p-year').innerHTML = `<option value="">All years</option>${years.map((y) => `<option ${p.year === y ? 'selected' : ''}>${y}</option>`).join('')}`;
+    const months = [...new Set(dates.filter((d) => d.startsWith(p.year)).map((d) => d.slice(5, 7)))].sort();
+    $('#p-month').innerHTML = `<option value="">${p.year ? 'All months' : 'Month'}</option>${MONTHS.map((m, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}" ${p.month === v ? 'selected' : ''} ${months.includes(v) ? '' : 'class="dim"'}>${m}</option>`; }).join('')}`;
+    $('#p-month').disabled = !p.year;
+    $('#p-day').value = p.day || '';
+    if (dates.length) { $('#p-day').min = dates.reduce((a, b) => (a < b ? a : b)); $('#p-day').max = dates.reduce((a, b) => (a > b ? a : b)); }
+    $('#p-clear').hidden = !periodOn();
+    box.classList.toggle('on', periodOn());
   }
   const searchMatch = (l, q) => !q || [l.name, l.phone, l.city, l.qualification, l.owner_name, l.sub_status, l.status, l.no && '#' + l.no].join(' ').toLowerCase().includes(q);
 
@@ -204,10 +226,10 @@
       && (!f.stage || (f.stage === 'none' ? !l.sub_status : l.sub_status === f.stage))
       && (!f.owner || (f.owner === 'none' ? !l.owner : l.owner === f.owner))
       && (!f.due || (f.due === 'new' ? isNew(l) : f.due === 'unset' ? dueState(l) === 'none' && !CLOSED.has(l.sub_status) && l.status !== 'Junk' : dueState(l) === f.due))
-      && searchMatch(l, q));
+      && inScope(l) && searchMatch(l, q));
   }
   function vLeads() {
-    setHead(scope(), 'Leads');
+    setHead(`${scope()} · ${periodLabel()}`, 'Leads');
     const f = S.filter, cnt = (fn) => S.leads.filter(fn).length;
     const owners = isAdmin() ? [...new Map(S.leads.filter((l) => l.owner).map((l) => [l.owner, l.owner_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])) : [];
     const segs = [['all', 'All', S.leads.length], ['Warm', 'Warm', cnt((l) => l.status === 'Warm')], ['Cold', 'Cold', cnt((l) => l.status === 'Cold')], ['Junk', 'Junk', cnt((l) => l.status === 'Junk')], ['none', 'Not updated', cnt((l) => !l.status)]];
@@ -234,9 +256,9 @@
     const el = $('#bulk'); if (!el) return;
     const n = [...S.selected].filter((id) => S.leads.some((l) => l.id === id)).length;
     if (!isAdmin() || !n) { el.innerHTML = ''; return; }
-    const people = S.users.filter((u) => u.active);
+    const people = S.users.filter((u) => u.active && u.role === 'bde');
     el.innerHTML = `<div class="bulk"><b>${n} selected</b><span class="muted small">Assign to</span>
-      <select id="bulk-owner">${people.map((u) => `<option value="${esc(u.id)}">${esc(u.name)}${u.role === 'admin' ? ' (admin)' : ''}</option>`).join('')}<option value="">Nobody (unassign)</option></select>
+      <select id="bulk-owner">${people.map((u) => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}<option value="">Nobody (unassign)</option></select>
       <button class="btn" id="bulk-go">Assign</button><button class="ghost sm" id="bulk-clear">Clear selection</button></div>`;
     $('#bulk-clear').onclick = () => { S.selected.clear(); render(); };
     $('#bulk-go').onclick = async () => {
@@ -247,8 +269,8 @@
   }
 
   function vPipeline() {
-    setHead(scope(), 'Pipeline');
-    const L = S.leads.filter((l) => searchMatch(l, S.filter.q) && l.status !== 'Junk');
+    setHead(`${scope()} · ${periodLabel()}`, 'Pipeline');
+    const L = S.leads.filter((l) => inScope(l) && searchMatch(l, S.filter.q) && l.status !== 'Junk');
     const cols = [['', 'No stage yet'], ...S.opt.subs.map((s) => [s, s])];
     $('#view').innerHTML = `<p class="muted small" style="margin:0">Every open lead by stage (Junk hidden). Click a card to log activity or move it to another stage.</p>
       <div class="board">${cols.map(([k, t]) => { const items = L.filter((l) => (l.sub_status || '') === k).sort((a, b) => (a.next_followup || 'z').localeCompare(b.next_followup || 'z'));
@@ -258,7 +280,7 @@
 
   function vUnassigned() {
     setHead('Admin', 'Unassigned leads');
-    const list = S.leads.filter((l) => !l.owner && searchMatch(l, S.filter.q)).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+    const list = S.leads.filter((l) => !l.owner && inScope(l) && searchMatch(l, S.filter.q)).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     const bdes = S.users.filter((u) => u.active && u.role === 'bde');
     $('#view').innerHTML = `<section class="card"><div class="card-head"><div><h3>New leads waiting for an owner</h3><p>Tick leads and assign them. BDEs only see leads assigned to them.</p></div>
       ${list.length && bdes.length ? `<button class="ghost" id="rr">Share equally between BDEs</button>` : ''}</div><div id="bulk"></div>${leadTable(list, { select: true, empty: 'Every lead has an owner.' })}</section>`;
@@ -274,12 +296,12 @@
   async function vTeam() {
     setHead('Admin', 'Team');
     await loadUsers();
-    const stats = (uid) => { const L = S.leads.filter((l) => l.owner === uid); return { total: L.length, over: L.filter((l) => dueState(l) === 'over').length, today: L.filter((l) => l.last_activity_at && dayKey(l.last_activity_at) === dayKey(now())).length, fresh: L.filter(isNew).length, meet: L.filter((l) => ['Meeting Scheduled', 'Meeting Done'].includes(l.sub_status)).length, won: L.filter((l) => l.sub_status === 'Enrolled').length, warm: L.filter((l) => l.status === 'Warm').length }; };
+    const stats = (uid) => { const L = S.leads.filter((l) => l.owner === uid && inScope(l)); return { total: L.length, over: L.filter((l) => dueState(l) === 'over').length, today: L.filter((l) => l.last_activity_at && dayKey(l.last_activity_at) === dayKey(now())).length, fresh: L.filter(isNew).length, meet: L.filter((l) => ['Meeting Scheduled', 'Meeting Done'].includes(l.sub_status)).length, won: L.filter((l) => l.sub_status === 'Enrolled').length, warm: L.filter((l) => l.status === 'Warm').length }; };
     const untracked = S.leads.filter((l) => !l.sha).length;
-    const people = S.users.filter((u) => u.active && (u.role === 'bde' || S.leads.some((l) => l.owner === u.id)));
+    const people = S.users.filter((u) => u.active && u.role === 'bde');
     const statusOf = (u) => (!u.active ? '<span class="status-tag off">Deactivated</span>' : u.has_password ? '<span class="status-tag on">Active</span>' : u.invite_pending ? '<span class="status-tag wait">Invite sent</span>' : '<span class="status-tag wait">Needs invite</span>');
     $('#view').innerHTML = `
-      <div class="stat-row">${people.map((u) => { const s = stats(u.id); return `<section class="card bde"><div class="bde-top">${avatar(u.id, u.name)}<div><b>${esc(u.name)}</b><small>${s.total} leads · ${u.role === 'admin' ? 'Admin' : 'BDE'}</small></div></div>
+      <div class="stat-row">${people.map((u) => { const s = stats(u.id); return `<section class="card bde"><div class="bde-top">${avatar(u.id, u.name)}<div><b>${esc(u.name)}</b><small>${s.total} leads${periodOn() ? ' · ' + esc(periodLabel()) : ''}</small></div></div>
         <div class="minis"><div><b>${s.today}</b><span>Worked today</span></div><div class="${s.over ? 'red' : ''}"><b>${s.over}</b><span>Overdue</span></div><div><b>${s.fresh}</b><span>Not contacted</span></div><div class="green"><b>${s.warm}</b><span>Warm</span></div><div><b>${s.meet}</b><span>Meetings</span></div><div class="green"><b>${s.won}</b><span>Enrolled</span></div></div></section>`; }).join('') || '<section class="card"><div class="empty"><b>No BDEs yet</b>Add your team below.</div></section>'}</div>
       <section class="card"><div class="card-head"><div><h3>Team members</h3><p>Add people, send invite links, change roles or deactivate access</p></div></div>
         <form class="form-row" id="add-user"><label class="field">Name<input type="text" name="name" required maxlength="60" placeholder="e.g. Janhavi"></label>
@@ -323,7 +345,7 @@
     if (page() !== 'activity') return;
     const people = [...new Map(items.map((i) => [i.by, i.by_name])).entries()];
     const sel = S.filter.actBy || '';
-    const list = items.filter((i) => (!sel || i.by === sel) && searchMatch({ name: i.lead_name, owner_name: i.by_name }, S.filter.q));
+    const list = items.filter((i) => (!sel || i.by === sel) && inPeriod(dayKey(i.at)) && searchMatch({ name: i.lead_name, owner_name: i.by_name }, S.filter.q));
     const days = new Map(); list.forEach((i) => { const k = dayKey(i.at); if (!days.has(k)) days.set(k, []); days.get(k).push(i); });
     $('#view').innerHTML = `<div class="bar"><select id="act-by" aria-label="Person"><option value="">Everyone</option>${people.map(([id, n]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="muted small">${list.length} update(s), newest first</span></div>
       ${[...days].map(([d, xs]) => `<section class="card"><div class="card-head"><h3>${esc(new Date(xs[0].at).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }))}</h3><span class="count">${xs.length}</span></div><ul class="feed">${xs.map((i) => `<li data-id="${esc(i.lead_id)}">${avatar(i.by, i.by_name)}<div><div class="what">${actSentence(i)}</div>${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}</div><time>${esc(new Date(i.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</time></li>`).join('')}</ul></section>`).join('') || '<section class="card"><div class="empty"><b>No activity yet</b>Updates appear here as the team works leads.</div></section>'}`;
@@ -354,9 +376,9 @@
     S.drawer = id; S.dirty = false;
     const d = $('#drawer');
     d.innerHTML = '<div class="d-body"><div class="empty">Loading…</div></div>';
-    $('#scrim').hidden = false; requestAnimationFrame(() => { d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); });
-    try { renderLead(await api('GET', `/api/leads/${encodeURIComponent(id)}`)); }
-    catch (e) { fail(e); closeDrawer(); }
+    $('#scrim').hidden = false; void d.offsetWidth; d.classList.add('open'); d.setAttribute('aria-hidden', 'false');
+    try { const data = await api('GET', `/api/leads/${encodeURIComponent(id)}`); if (S.drawer === id) renderLead(data); }
+    catch (e) { fail(e); if (S.drawer === id) closeDrawer(true); }
   }
   function closeDrawer(force = false) {
     if (!force && S.dirty && !confirm('Discard what you typed?')) return;
@@ -375,7 +397,7 @@
         <div class="contact">${tel ? `<a class="btn" href="tel:${esc(tel)}">${svg('phone')}Call ${esc(l.phone)}</a><a class="ghost" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${svg('chat')}WhatsApp</a>` : '<span class="muted">No phone number</span>'}
           <span style="margin-left:auto">${dueBadge(l)}</span></div>
         <dl class="facts">${fact('City', l.city)}${fact('Qualification', l.qualification)}${fact('Offline in Nashik?', l.offline)}${fact('Platform', l.platform)}${fact('Ad', l.ad)}${fact('Owner', l.owner_name || 'Unassigned')}</dl>
-        ${isAdmin() ? `<div class="row2"><label class="field">Owner<select id="d-owner"><option value="">Unassigned</option>${S.users.filter((u) => u.active).map((u) => `<option value="${esc(u.id)}" ${l.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><div style="display:flex;align-items:flex-end"><button class="ghost" id="d-assign" disabled>Change owner</button></div></div>` : ''}
+        ${isAdmin() ? `<div class="row2"><label class="field">Assigned BDE<select id="d-owner"><option value="">Unassigned</option>${S.users.filter((u) => u.active && (u.role === 'bde' || u.id === l.owner)).map((u) => `<option value="${esc(u.id)}" ${l.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><div style="display:flex;align-items:flex-end"><button class="ghost" id="d-assign" disabled>Change owner</button></div></div>` : ''}
         <form class="log" id="log">
           <h3>Log activity</h3>
           <div class="seg" id="l-type">${Object.entries(o.types).map(([k, t], i) => `<button type="button" data-v="${k}" aria-pressed="${i === 0}">${t}</button>`).join('')}</div>
@@ -471,6 +493,11 @@
     window.addEventListener('hashchange', () => { if (location.hash.startsWith('#/invite')) { boot(); return; } if (S.me) { S.selected.clear(); render(); } });
     $('#refresh').onclick = () => loadLeads({ fresh: true, quiet: false });
     $('#scrim').onclick = () => closeDrawer();
+    const setPeriod = (p) => { S.period = { ...S.period, ...p }; S.selected.clear(); render(); };
+    $('#p-year').onchange = (e) => setPeriod({ year: e.target.value, month: '', day: '' });
+    $('#p-month').onchange = (e) => setPeriod({ month: e.target.value, day: '' });
+    $('#p-day').onchange = (e) => { const d = e.target.value; setPeriod(d ? { day: d, year: d.slice(0, 4), month: d.slice(5, 7) } : { day: '' }); };
+    $('#p-clear').onclick = () => setPeriod({ year: '', month: '', day: '' });
     $('#q').addEventListener('input', (e) => { S.filter.q = e.target.value.trim().toLowerCase(); render(); });
     $('#menu-btn').onclick = (e) => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
     document.addEventListener('click', () => { $('#menu').hidden = true; });

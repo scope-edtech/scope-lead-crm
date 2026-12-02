@@ -368,3 +368,17 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shad
 
 /* mobile: navy top bar */
 @media (max-width: 860px) { .side { background: var(--navy); } .me { background: transparent; } }
+
+/* Lead-date filter (Year > Month > Date) */
+.top { flex-wrap: wrap; }
+.period { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 6px 0 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--s2); color: var(--fg3); margin-left: auto; }
+.period.on { border-color: var(--brand); background: var(--brand-l); color: var(--brand); }
+.period > svg { width: 16px; height: 16px; flex: none; }
+.period select, .period input[type="date"] { width: auto; height: 30px; border: 0; background-color: transparent; font-size: 13px; font-weight: 600; color: var(--fg); padding-left: 4px; box-shadow: none !important; }
+.period select { padding-right: 24px; background-position: right 6px center; }
+.period select:disabled { opacity: .45; cursor: not-allowed; }
+.period input[type="date"] { padding: 0 4px; color-scheme: light; }
+[data-theme="dark"] .period input[type="date"] { color-scheme: dark; }
+.period .icon-btn { width: 26px; height: 26px; }
+.period option.dim { color: #9aa3b5; }
+@media (max-width: 860px) { .period { width: 100%; margin-left: 0; } .period input[type="date"] { flex: 1; } }

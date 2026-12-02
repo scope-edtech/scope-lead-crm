@@ -258,8 +258,8 @@ async function route(req, path, method) {
     const ids = Array.isArray(p.ids) ? [...new Set(p.ids.map(String))].slice(0, 500) : [];
     if (!ids.length) throw new HttpError(400, 'Select at least one lead.');
     const { users } = await loadUsers(true);
-    const owner = p.owner ? users.find((u) => u.id === p.owner && u.active) : null;
-    if (p.owner && !owner) throw new HttpError(400, 'Pick an active team member.');
+    const owner = p.owner ? users.find((u) => u.id === p.owner && u.active && u.role === 'bde') : null;
+    if (p.owner && !owner) throw new HttpError(400, 'Leads can only be assigned to an active BDE.');
     forgetFiles();
     const all = new Map((await allLeads()).map((x) => [x.lead.id, x]));
     const now = new Date().toISOString(), files = [], expected = {};

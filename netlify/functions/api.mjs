@@ -290,13 +290,27 @@ async function route(req, path, method) {
   // --- one-time import of what the team typed in the sheet (admin)
   if (a === 'import' && method === 'POST') {
     needAdmin();
-    const { users } = await loadUsers(true);
-    const findOwner = (n) => { const first = (n || '').trim().toLowerCase().split(/\s+/)[0]; return first ? users.find((u) => u.active && u.name.toLowerCase().split(/\s+/)[0] === first) : null; };
+    let { users, sha } = await loadUsers(true);
+    const firstName = (n) => (n || '').trim().toLowerCase().split(/\s+/)[0] || '';
     forgetFiles();
     const all = await allLeads({ fresh: true });
+    const todo = all.filter(({ file, base }) => !file && base.sheet);
+
+    // Anyone named in "Handled by" who has no account yet is added as a BDE (they get an invite link from Team).
+    const created = [];
+    for (const raw of new Set(todo.map(({ base }) => base.sheet.owner.trim()).filter(Boolean))) {
+      const f = firstName(raw);
+      if (users.some((u) => firstName(u.name) === f)) continue;
+      const name = raw.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+      let id = slug(name), n = 2; while (users.some((u) => u.id === id)) id = `${slug(name)}-${n++}`;
+      users = [...users, { id, name, email: '', role: 'bde', active: true, sv: 0, pass: null, invite: null, created: new Date().toISOString(), created_by: me.id, from_sheet: true }];
+      created.push(name);
+    }
+    if (created.length) await saveUsers(users, sha, `${me.id} added BDE(s) from the sheet: ${created.join(', ')}`);
+
+    const findOwner = (n) => { const f = firstName(n); return f ? users.find((u) => u.active && u.role === 'bde' && firstName(u.name) === f) : null; };
     const now = new Date().toISOString(), files = [], unmatched = new Set();
-    for (const { base, file } of all) {
-      if (file || !base.sheet) continue;
+    for (const { base } of todo) {
       const s = base.sheet, owner = findOwner(s.owner);
       if (s.owner && !owner) unmatched.add(s.owner);
       files.push({ path: leadPath(base.id), data: {
@@ -308,7 +322,8 @@ async function route(req, path, method) {
     }
     for (let i = 0; i < files.length; i += 100) await getStore().putMany(files.slice(i, i + 100), `${me.id} imported ${Math.min(100, files.length - i)} lead(s) from the sheet`);
     forgetFiles();
-    return json({ ok: true, imported: files.length, unmatched_owners: [...unmatched] });
+    const owners = {}; for (const f of files) { const k = f.data.owner || 'unassigned'; owners[k] = (owners[k] || 0) + 1; }
+    return json({ ok: true, imported: files.length, created_bdes: created, by_owner: owners, unmatched_owners: [...unmatched] });
   }
 
   // --- my alerts: leads assigned to me by someone else (last 14 days, or since ?since=)

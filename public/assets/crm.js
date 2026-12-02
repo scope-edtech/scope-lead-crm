@@ -325,7 +325,7 @@
           <td>${statusOf(u)}</td><td style="text-align:right">${can ? `<button class="ghost sm" data-invite="${esc(u.id)}">${u.has_password ? 'Reset password link' : 'Invite link'}</button>` : '<span class="muted small">Only the super admin can change this</span>'}
           ${u.id !== S.me.id && can && !u.super ? `<button class="ghost sm ${u.active ? 'danger' : ''}" data-active="${esc(u.id)}" data-on="${u.active ? 0 : 1}">${u.active ? 'Deactivate' : 'Reactivate'}</button>` : ''}</td></tr>`; }).join('')}
         </tbody></table></div></section>
-      <section class="card"><div class="card-head"><div><h3>Bring in work from the Google Sheet</h3><p>${untracked ? `${untracked} lead(s) are not in the CRM yet. Import copies their owner (Handled by), Status, Sub status and call remarks once. After that, update leads here, not in the sheet.` : 'Every lead from the sheet is already in the CRM. New leads appear automatically.'}</p></div>
+      <section class="card"><div class="card-head"><div><h3>Bring in work from the Google Sheet</h3><p>${untracked ? `${untracked} lead(s) are not in the CRM yet. Import copies each lead's BDE (Handled by), Status, Sub status and call remarks. BDEs named in the sheet who have no account yet are added automatically; send them their invite link afterwards. After importing, update leads here, not in the sheet.` : 'Every lead from the sheet is already in the CRM. New leads appear automatically.'}</p></div>
         ${untracked ? '<button class="btn green" id="import">Import from sheet</button>' : ''}</div></section>`;
     $('#add-user').onsubmit = async (e) => {
       e.preventDefault(); const data = Object.fromEntries(new FormData(e.target)), btn = $('button', e.target); btn.disabled = true;
@@ -336,7 +336,7 @@
     $$('[data-role]').forEach((s) => s.onchange = async () => { try { await api('PATCH', `/api/users/${encodeURIComponent(s.dataset.role)}`, { role: s.value }); toast('Role updated'); await vTeam(); } catch (e) { fail(e); } });
     const imp = $('#import');
     if (imp) imp.onclick = () => confirmBox(`Import ${untracked} lead(s) from the Google Sheet? Owners are matched by first name.`, async () => {
-      const r = await api('POST', '/api/import'); toast(`Imported ${r.imported} lead(s)`);
+      const r = await api('POST', '/api/import'); toast(`Imported ${r.imported} lead(s)${r.created_bdes?.length ? ` · added BDE(s): ${r.created_bdes.join(', ')}. Send them invite links below.` : ''}`);
       if (r.unmatched_owners?.length) setTimeout(() => toast(`No team member matched: ${r.unmatched_owners.join(', ')}. Those leads are unassigned.`, true), 3000);
       await loadLeads({ fresh: true });
     });

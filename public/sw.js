@@ -2,8 +2,8 @@
  * - App files (page, styles, script, icons): served from the phone's cache, refreshed in the background.
  * - /api/*: always from the network, never cached (lead data and sign-in stay live and private).
  */
-const VERSION = 'scope-crm-v5';
-const SHELL = ['/', '/index.html', '/assets/crm.css?v=5', '/assets/crm.js?v=5', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const VERSION = 'scope-crm-v6';
+const SHELL = ['/', '/index.html', '/assets/crm.css?v=6', '/assets/crm.js?v=6', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

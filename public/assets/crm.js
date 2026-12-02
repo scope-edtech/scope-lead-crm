@@ -19,6 +19,7 @@
     chat: '<path d="M4 20l1.5-4A8 8 0 1 1 9 19.5z"/>',
     close: '<path d="M18 6L6 18M6 6l12 12"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   };
   const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k] || ''}</svg>`;
@@ -130,6 +131,7 @@
   const isAdmin = () => S.me?.role === 'admin';
   const PAGES = {
     today: { title: 'Today', icon: 'today' },
+    calendar: { title: 'Calendar', icon: 'calendar' },
     leads: { title: 'Leads', icon: 'leads' },
     pipeline: { title: 'Pipeline', icon: 'pipeline' },
     unassigned: { title: 'Unassigned', short: 'Assign', icon: 'inbox', admin: true },
@@ -141,7 +143,7 @@
     const due = S.leads.filter(needsAction).length, un = S.leads.filter((l) => !l.owner).length, fresh = S.leads.filter(isNew).length;
     const badge = { today: due ? `<span class="count red">${due}</span>` : '', leads: `<span class="count">${S.leads.length}</span>`, unassigned: un ? `<span class="count amber">${un}</span>` : '' };
     const link = (k) => `<a href="#/${k}" class="${page() === k ? 'active' : ''}">${svg(PAGES[k].icon)}<span>${PAGES[k].title}</span>${PAGES[k].short ? `<span class="short">${PAGES[k].short}</span>` : ''}${badge[k] || ''}</a>`;
-    $('#nav').innerHTML = ['today', 'leads', 'pipeline'].map(link).join('') + (isAdmin() ? `<div class="nav-sep">Admin</div>` + ['unassigned', 'team', 'activity'].map(link).join('') : '');
+    $('#nav').innerHTML = ['today', 'leads', 'calendar', 'pipeline'].map(link).join('') + (isAdmin() ? `<div class="nav-sep">Admin</div>` + ['unassigned', 'team', 'activity'].map(link).join('') : '');
     void fresh;
   }
 
@@ -156,20 +158,20 @@
   function render() {
     const p = page();
     renderNav(); renderPeriod();
-    const r = ({ today: vToday, leads: vLeads, pipeline: vPipeline, unassigned: vUnassigned, team: vTeam, activity: vActivity })[p]();
+    const r = ({ today: vToday, leads: vLeads, calendar: vCalendar, pipeline: vPipeline, unassigned: vUnassigned, team: vTeam, activity: vActivity })[p]();
     labelTables();
     if (r && r.then) r.then(() => labelTables());
   }
   const scope = () => (isAdmin() ? 'whole team' : 'your leads');
 
-  function leadTable(list, { select = false, showOwner = isAdmin(), empty = 'No leads here.' } = {}) {
+  function leadTable(list, { select = false, showOwner = isAdmin(), empty = 'No leads here.', waiting = false } = {}) {
     if (!list.length) return `<div class="empty"><b>${esc(empty)}</b></div>`;
-    const head = `<tr>${select ? '<th><input type="checkbox" id="sel-all" aria-label="Select all"></th>' : ''}<th>Lead</th><th>Phone</th><th>City</th><th>Qualification</th>${showOwner ? '<th>Owner</th>' : ''}<th>Status</th><th>Stage</th><th>Next follow-up</th><th>Last activity</th><th class="num">Touches</th></tr>`;
+    const head = `<tr>${select ? '<th><input type="checkbox" id="sel-all" aria-label="Select all"></th>' : ''}<th>Lead</th><th>Phone</th><th>City</th><th>Qualification</th>${showOwner ? '<th>Owner</th>' : ''}<th>Status</th><th>Stage</th><th>${waiting ? 'Waiting for first call' : 'Next follow-up'}</th><th>Last activity</th><th class="num">Touches</th></tr>`;
     const rows = list.map((l) => `<tr data-id="${esc(l.id)}" class="${S.selected.has(l.id) ? 'sel' : ''}">${select ? `<td class="cb"><input type="checkbox" data-sel="${esc(l.id)}" ${S.selected.has(l.id) ? 'checked' : ''} aria-label="Select lead"></td>` : ''}
       <td class="name-cell"><b>${esc(l.name || '(no name)')}</b><small>${l.no ? '#' + l.no + ' · ' : ''}${l.created ? fmtD(l.created) : ''}</small></td>
       <td>${esc(l.phone)}</td><td>${esc(l.city)}</td><td>${esc(l.qualification)}</td>
       ${showOwner ? `<td>${l.owner ? `<span class="who">${avatar(l.owner, l.owner_name, 'sm')}${esc(l.owner_name)}</span>` : '<span class="muted">Unassigned</span>'}</td>` : ''}
-      <td>${pill(l.status)}</td><td>${esc(l.sub_status || '—')}</td><td>${dueBadge(l)}</td>
+      <td>${pill(l.status)}</td><td>${esc(l.sub_status || '—')}</td><td>${waiting ? waitBadge(l) : dueBadge(l)}</td>
       <td class="clip">${l.last_activity_at ? `${esc(l.last_outcome || ({ call: 'Call', whatsapp: 'WhatsApp', meeting: 'Meeting', note: 'Note' })[l.last_type] || '')} · <span class="muted">${esc(rel(l.last_activity_at))}</span>` : '<span class="muted">No activity yet</span>'}</td>
       <td class="num">${l.touches}</td></tr>`).join('');
     return `<div class="table-wrap"><table class="table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
@@ -188,7 +190,7 @@
   const inScope = (l) => inPeriod(l.date);
   function renderPeriod() {
     const box = $('#period'); if (!box) return;
-    box.hidden = page() === 'today';
+    box.hidden = page() === 'today' || page() === 'calendar';
     const dates = S.leads.map((l) => l.date).filter(Boolean);
     const years = [...new Set(dates.map((d) => d.slice(0, 4)))].sort().reverse();
     const p = S.period;
@@ -204,6 +206,28 @@
   }
   const searchMatch = (l, q) => !q || [l.name, l.phone, l.city, l.qualification, l.owner_name, l.sub_status, l.status, l.no && '#' + l.no].join(' ').toLowerCase().includes(q);
 
+  // ---------- speed to lead ----------
+  // Clock starts when the lead arrives, or when it was given to its current BDE if that was later.
+  // Leads that arrived before the CRM started were worked in the sheet and are not counted.
+  const BDE_WAIT_MIN = 30, ADMIN_WAIT_MIN = 60, WATCH_DAYS = 3;
+  const clockStart = (l) => Math.max(l.created ? Date.parse(l.created) : 0, l.assigned_at ? Date.parse(l.assigned_at) : 0) || null;
+  const responseMs = (l) => (l.pre_crm || !l.first_touch_at || !clockStart(l) ? null : Math.max(0, Date.parse(l.first_touch_at) - clockStart(l)));
+  const isWaiting = (l) => !l.pre_crm && !l.first_touch_at && l.status !== 'Junk' && !CLOSED.has(l.sub_status) && !!clockStart(l) && now() - clockStart(l) < WATCH_DAYS * 864e5;
+  const waitMs = (l) => now() - clockStart(l);
+  function fmtDur(ms) {
+    const m = Math.round(ms / 60000);
+    if (m < 60) return `${m} min`;
+    const h = Math.floor(m / 60), mm = m % 60;
+    if (h < 24) return mm ? `${h}h ${mm}m` : `${h}h`;
+    return `${Math.floor(h / 24)}d ${h % 24}h`;
+  }
+  function speedStats(leads) {
+    const xs = leads.map(responseMs).filter((x) => x != null).sort((a, b) => a - b);
+    if (!xs.length) return null;
+    return { n: xs.length, med: xs[Math.floor((xs.length - 1) / 2)], in15: Math.round((100 * xs.filter((x) => x <= 15 * 60000).length) / xs.length), in60: Math.round((100 * xs.filter((x) => x <= 60 * 60000).length) / xs.length) };
+  }
+  const waitBadge = (l) => { const m = waitMs(l) / 60000; return `<span class="due ${m >= ADMIN_WAIT_MIN ? 'over' : m >= BDE_WAIT_MIN ? 'today' : 'soon'}">Waiting ${esc(fmtDur(waitMs(l)))}</span>`; };
+
   function vToday() {
     const first = (S.me.name || '').split(' ')[0], h = new Date().getHours();
     setHead(new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }), `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, ${first}`);
@@ -214,19 +238,24 @@
     const fresh = L.filter(isNew).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     const soon = L.filter((l) => dueState(l) === 'soon');
     const doneToday = L.filter((l) => l.last_activity_at && dayKey(l.last_activity_at) === dayKey(now())).length;
+    const waiting = L.filter(isWaiting).sort((a, b) => clockStart(a) - clockStart(b));
+    const late = waiting.filter((l) => waitMs(l) >= BDE_WAIT_MIN * 60000).length;
+    const sp = speedStats(L.filter((l) => l.first_touch_at && Date.parse(l.first_touch_at) > now() - 30 * 864e5));
     const kpi = (c, l, v, s, go) => `<button class="kpi" style="--c:${c}" data-go="${go}"><span class="dot"></span><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></button>`;
     $('#view').innerHTML = `${installBanner()}${importCard()}
-      <div class="kpis">
+      <div class="kpis k5">
         ${kpi('#fb7185', 'Overdue follow-ups', over.length, 'call these first', 'over')}
         ${kpi('#fbbf24', 'Due today', today.length, 'scheduled for today', 'today')}
-        ${kpi('#818cf8', 'New, not contacted', fresh.length, 'no call logged yet', 'new')}
+        ${kpi('#818cf8', 'Waiting for first call', waiting.length, late ? `${late} waiting over ${BDE_WAIT_MIN} min` : 'none waiting long', 'new')}
+        ${kpi('#22d3ee', 'Speed to lead', sp ? fmtDur(sp.med) : '—', sp ? `median first call · ${sp.in15}% within 15 min` : 'no new leads called yet (30 days)', isAdmin() ? 'team' : 'leads')}
         ${kpi('#34d399', 'Worked today', doneToday, `leads updated · ${scope()}`, 'leads')}
       </div>
+      ${waiting.length ? `<section class="card wait-card"><div class="card-head"><div><h3>Waiting for a first call</h3><p>New leads with no call, WhatsApp or meeting yet, longest wait first. Aim to call within 15 minutes.</p></div></div>${leadTable(waiting, { waiting: true })}</section>` : ''}
       <section class="card"><div class="card-head"><div><h3>Follow-ups to do</h3><p>Overdue first, then today's, oldest first</p></div></div>${leadTable([...over, ...today], { empty: 'Nothing due. Nice work!' })}</section>
       <section class="card"><div class="card-head"><div><h3>New leads to call</h3><p>Not contacted yet, newest first${isAdmin() ? '. Unassigned leads are in Admin → Unassigned' : ''}</p></div></div>${leadTable(fresh.slice(0, 50), { empty: 'No new leads waiting.' })}</section>
       <section class="card"><div class="card-head"><div><h3>Coming up this week</h3><p>${soon.length} follow-up(s) in the next 7 days</p></div></div>${leadTable(soon.sort((a, b) => a.next_followup.localeCompare(b.next_followup)), { empty: 'Nothing scheduled this week.' })}</section>`;
     wireInstallBanner(); wireImport();
-    $$('#view .kpi').forEach((k) => k.addEventListener('click', () => { const g = k.dataset.go; if (g === 'leads') { location.hash = '#/leads'; return; } S.filter.due = g === 'new' ? 'new' : g; location.hash = '#/leads'; }));
+    $$('#view .kpi').forEach((k) => k.addEventListener('click', () => { const g = k.dataset.go; if (g === 'leads' || g === 'team') { location.hash = '#/' + g; return; } S.filter.due = g === 'new' ? 'new' : g; location.hash = '#/leads'; }));
     wireTable($('#view'));
   }
 
@@ -278,6 +307,65 @@
     };
   }
 
+  // ---------- follow-up calendar ----------
+  S.cal = { mode: 'week', anchor: dayKey(Date.now()), owner: '' };
+  const atMidnight = (key) => new Date(key + 'T00:00:00');
+  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const weekStart = (d) => addDays(d, -((d.getDay() + 6) % 7));
+  const tm = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  function evClass(l) {
+    if (Date.parse(l.next_followup) < now()) return 'ev over';
+    if (l.sub_status === 'Meeting Scheduled') return 'ev meet';
+    if (l.sub_status === 'Call Back') return 'ev back';
+    return 'ev';
+  }
+  const chip = (l, short = false) => `<button class="${evClass(l)}" data-id="${esc(l.id)}" title="${esc(`${tm(l.next_followup)} · ${l.name}${l.sub_status ? ' · ' + l.sub_status : ''}${l.owner_name ? ' · ' + l.owner_name : ''}`)}"><span class="t">${esc(tm(l.next_followup))}</span><span class="n">${esc(l.name || 'Lead')}</span>${!short && isAdmin() && l.owner ? avatar(l.owner, l.owner_name, 'xs') : ''}${!short && l.sub_status ? `<span class="s">${esc(l.sub_status)}</span>` : ''}</button>`;
+  function vCalendar() {
+    setHead(scope(), 'Follow-up calendar');
+    const c = S.cal, anchor = atMidnight(c.anchor);
+    let days;
+    if (c.mode === 'week') { const s = weekStart(anchor); days = Array.from({ length: 7 }, (_, i) => addDays(s, i)); }
+    else {
+      const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1), s = weekStart(first);
+      days = Array.from({ length: 42 }, (_, i) => addDays(s, i));
+      if (days[35].getMonth() !== anchor.getMonth()) days = days.slice(0, 35);
+    }
+    const owners = isAdmin() ? [...new Map(S.leads.filter((l) => l.owner).map((l) => [l.owner, l.owner_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])) : [];
+    const L = S.leads.filter((l) => l.next_followup && (!c.owner || (c.owner === 'none' ? !l.owner : l.owner === c.owner)) && searchMatch(l, S.filter.q));
+    const by = new Map();
+    for (const l of L) { const k = dayKey(l.next_followup); if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
+    for (const xs of by.values()) xs.sort((a, b) => a.next_followup.localeCompare(b.next_followup));
+    const firstKey = dayKey(days[0]), lastKey = dayKey(days[days.length - 1]), todayKey = dayKey(now());
+    const inRange = L.filter((l) => { const k = dayKey(l.next_followup); return k >= firstKey && k <= lastKey; });
+    const olderOverdue = L.filter((l) => Date.parse(l.next_followup) < now() && dayKey(l.next_followup) < firstKey);
+    const label = c.mode === 'week'
+      ? `${days[0].toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – ${days[6].toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+      : anchor.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    const head = `<div class="cal-bar">
+        <div class="cal-nav"><button class="ghost sm" id="cal-prev" aria-label="Previous">‹</button><button class="ghost sm" id="cal-today">Today</button><button class="ghost sm" id="cal-next" aria-label="Next">›</button><b class="cal-label">${esc(label)}</b></div>
+        <div class="seg" id="cal-mode"><button data-v="week" aria-pressed="${c.mode === 'week'}">Week</button><button data-v="month" aria-pressed="${c.mode === 'month'}">Month</button></div>
+        ${isAdmin() ? `<select id="cal-owner" aria-label="BDE"><option value="">All BDEs</option>${owners.map(([id, n]) => `<option value="${esc(id)}" ${c.owner === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="none" ${c.owner === 'none' ? 'selected' : ''}>Unassigned</option></select>` : ''}
+        <span class="muted small cal-count">${inRange.length} follow-up(s)</span>
+        <span class="cal-key"><i class="k-over"></i>Overdue <i class="k-meet"></i>Meeting <i class="k-back"></i>Call back <i class="k-call"></i>Other</span>
+      </div>`;
+    const overdueNote = olderOverdue.length ? `<div class="cal-overdue">${olderOverdue.length} older overdue follow-up(s) before this ${c.mode}: ${olderOverdue.slice(0, 6).map((l) => chip(l, true)).join('')}${olderOverdue.length > 6 ? `<span class="muted small">+${olderOverdue.length - 6} more on Today</span>` : ''}</div>` : '';
+    let body;
+    if (c.mode === 'week') {
+      body = `<div class="week">${days.map((d) => { const k = dayKey(d), xs = by.get(k) || []; return `<div class="wday ${k === todayKey ? 'is-today' : ''} ${k < todayKey ? 'is-past' : ''}"><div class="wday-h"><span>${esc(d.toLocaleDateString('en-IN', { weekday: 'short' }))}</span><b>${d.getDate()}</b>${xs.length ? `<span class="count">${xs.length}</span>` : ''}</div><div class="wday-b">${xs.map((l) => chip(l)).join('') || '<span class="muted small">No follow-ups</span>'}</div></div>`; }).join('')}</div>`;
+    } else {
+      body = `<div class="month"><div class="mhead">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<span>${x}</span>`).join('')}</div><div class="mgrid">${days.map((d) => { const k = dayKey(d), xs = by.get(k) || []; return `<div class="mday ${d.getMonth() !== anchor.getMonth() ? 'other' : ''} ${k === todayKey ? 'is-today' : ''}" data-day="${k}"><div class="mday-h"><b>${d.getDate()}</b>${xs.length ? `<span class="count">${xs.length}</span>` : ''}</div>${xs.slice(0, 3).map((l) => chip(l, true)).join('')}${xs.length > 3 ? `<span class="more">+${xs.length - 3} more</span>` : ''}</div>`; }).join('')}</div></div>`;
+    }
+    $('#view').innerHTML = `<section class="card cal">${head}${overdueNote}${body}</section>`;
+    const move = (n) => { const a = atMidnight(c.anchor); if (c.mode === 'week') a.setDate(a.getDate() + 7 * n); else { a.setDate(1); a.setMonth(a.getMonth() + n); } c.anchor = dayKey(a); vCalendar(); };
+    $('#cal-prev').onclick = () => move(-1);
+    $('#cal-next').onclick = () => move(1);
+    $('#cal-today').onclick = () => { c.anchor = dayKey(now()); vCalendar(); };
+    $$('#cal-mode button').forEach((b) => { b.onclick = () => { c.mode = b.dataset.v; vCalendar(); }; });
+    if ($('#cal-owner')) $('#cal-owner').onchange = (e) => { c.owner = e.target.value; vCalendar(); };
+    $$('#view .ev').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openLead(b.dataset.id); }));
+    $$('#view .mday').forEach((d) => d.addEventListener('click', () => { c.anchor = d.dataset.day; c.mode = 'week'; vCalendar(); }));
+  }
+
   function vPipeline() {
     setHead(`${scope()} · ${periodLabel()}`, 'Pipeline');
     const L = S.leads.filter((l) => inScope(l) && searchMatch(l, S.filter.q) && l.status !== 'Junk');
@@ -324,16 +412,17 @@
     });
   }
 
+  const speedLine = (s) => `<div class="speed"><span class="speed-ic">${svg('today')}</span>${s.sp ? `<span>First call: <b>${esc(fmtDur(s.sp.med))}</b> median</span><span class="${s.sp.in15 >= 70 ? 'good' : s.sp.in15 >= 40 ? 'mid' : 'bad'}"><b>${s.sp.in15}%</b> within 15 min</span><span class="muted">${s.sp.n} lead(s)</span>` : '<span class="muted">Speed to lead appears once new leads are called</span>'}${s.waiting ? `<span class="bad"><b>${s.waiting}</b> waiting</span>` : ''}</div>`;
   async function vTeam() {
     setHead('Admin', 'Team');
     await loadUsers();
-    const stats = (uid) => { const L = S.leads.filter((l) => l.owner === uid && inScope(l)); return { total: L.length, over: L.filter((l) => dueState(l) === 'over').length, today: L.filter((l) => l.last_activity_at && dayKey(l.last_activity_at) === dayKey(now())).length, fresh: L.filter(isNew).length, meet: L.filter((l) => ['Meeting Scheduled', 'Meeting Done'].includes(l.sub_status)).length, won: L.filter((l) => l.sub_status === 'Enrolled').length, warm: L.filter((l) => l.status === 'Warm').length }; };
+    const stats = (uid) => { const L = S.leads.filter((l) => l.owner === uid && inScope(l)); return { sp: speedStats(L), waiting: L.filter(isWaiting).length, total: L.length, over: L.filter((l) => dueState(l) === 'over').length, today: L.filter((l) => l.last_activity_at && dayKey(l.last_activity_at) === dayKey(now())).length, fresh: L.filter(isNew).length, meet: L.filter((l) => ['Meeting Scheduled', 'Meeting Done'].includes(l.sub_status)).length, won: L.filter((l) => l.sub_status === 'Enrolled').length, warm: L.filter((l) => l.status === 'Warm').length }; };
     const untracked = S.leads.filter((l) => !l.sha).length;
     const people = S.users.filter((u) => u.active && u.role === 'bde');
     const statusOf = (u) => (!u.active ? '<span class="status-tag off">Deactivated</span>' : u.has_password ? '<span class="status-tag on">Active</span>' : u.invite_pending ? '<span class="status-tag wait">Invite sent</span>' : '<span class="status-tag wait">Needs invite</span>');
     $('#view').innerHTML = `
       <div class="stat-row">${people.map((u) => { const s = stats(u.id); return `<section class="card bde"><div class="bde-top">${avatar(u.id, u.name)}<div><b>${esc(u.name)}</b><small>${s.total} leads${periodOn() ? ' · ' + esc(periodLabel()) : ''}</small></div></div>
-        <div class="minis"><div><b>${s.today}</b><span>Worked today</span></div><div class="${s.over ? 'red' : ''}"><b>${s.over}</b><span>Overdue</span></div><div><b>${s.fresh}</b><span>Not contacted</span></div><div class="green"><b>${s.warm}</b><span>Warm</span></div><div><b>${s.meet}</b><span>Meetings</span></div><div class="green"><b>${s.won}</b><span>Enrolled</span></div></div></section>`; }).join('') || '<section class="card"><div class="empty"><b>No BDEs yet</b>Add your team below.</div></section>'}</div>
+        <div class="minis"><div><b>${s.today}</b><span>Worked today</span></div><div class="${s.over ? 'red' : ''}"><b>${s.over}</b><span>Overdue</span></div><div><b>${s.fresh}</b><span>Not contacted</span></div><div class="green"><b>${s.warm}</b><span>Warm</span></div><div><b>${s.meet}</b><span>Meetings</span></div><div class="green"><b>${s.won}</b><span>Enrolled</span></div></div>${speedLine(s)}</section>`; }).join('') || '<section class="card"><div class="empty"><b>No BDEs yet</b>Add your team below.</div></section>'}</div>
       <section class="card"><div class="card-head"><div><h3>Team members</h3><p>Any admin can add BDEs and admins. Only the super admin can change or deactivate other admins.</p></div></div>
         <form class="form-row" id="add-user"><label class="field">Name<input type="text" name="name" required maxlength="60" placeholder="e.g. Janhavi"></label>
           <label class="field">Email (optional)<input type="email" name="email" maxlength="120" placeholder="name@company.com"></label>
@@ -500,17 +589,18 @@
     const over = mine.filter((l) => dueState(l) === 'over').sort((a, b) => a.next_followup.localeCompare(b.next_followup));
     const today = mine.filter((l) => dueState(l) === 'today' && !soon.includes(l));
     const fresh = isAdmin() ? mine.filter((l) => !l.owner && l.created && Date.parse(l.created) > now() - 3 * 864e5).sort((a, b) => b.created.localeCompare(a.created)) : [];
-    return { soon, over, today, assigned: N.assigned, fresh };
+    const waiting = mine.filter((l) => isWaiting(l) && waitMs(l) >= (isAdmin() ? ADMIN_WAIT_MIN : BDE_WAIT_MIN) * 60000).sort((a, b) => clockStart(a) - clockStart(b));
+    return { soon, over, today, assigned: N.assigned, fresh, waiting };
   }
   function unseenCount(g) {
     const s = seenAt();
-    return g.soon.length + g.over.length + g.assigned.filter((x) => Date.parse(x.at) > s).length + g.fresh.filter((l) => Date.parse(l.created) > s).length;
+    return g.waiting.length + g.soon.length + g.over.length + g.assigned.filter((x) => Date.parse(x.at) > s).length + g.fresh.filter((l) => Date.parse(l.created) > s).length;
   }
   function renderBell() {
     const g = alertGroups(), n = unseenCount(g), b = $('#bell-n');
     if (!b) return;
     b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
-    $('#bell').classList.toggle('ring', !!(g.soon.length || g.over.length));
+    $('#bell').classList.toggle('ring', !!(g.waiting.length || g.soon.length || g.over.length));
     if (!$('#npanel').hidden) renderPanel();
   }
   function renderPanel() {
@@ -522,9 +612,10 @@
       ${sec('Due within the hour', g.soon.map((l) => item('soon', esc(l.name || 'Lead'), `Follow-up ${esc(rel(l.next_followup))} · ${esc(fmtDT(l.next_followup))}`, l.id)))}
       ${sec(`Overdue (${g.over.length})`, g.over.slice(0, 15).map((l) => item('over', esc(l.name || 'Lead'), `Was due ${esc(rel(l.next_followup))}${isAdmin() && l.owner_name ? ' · ' + esc(l.owner_name) : ''}`, l.id)))}
       ${sec(`Later today (${g.today.length})`, g.today.slice(0, 15).map((l) => item('today', esc(l.name || 'Lead'), `At ${esc(new Date(l.next_followup).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}`, l.id)))}
+      ${sec(isAdmin() ? `No first call after ${ADMIN_WAIT_MIN} min (${g.waiting.length})` : `New leads waiting over ${BDE_WAIT_MIN} min (${g.waiting.length})`, g.waiting.slice(0, 15).map((l) => item('over', esc(l.name || 'Lead'), `Waiting ${esc(fmtDur(waitMs(l)))}${isAdmin() ? ' · ' + esc(l.owner_name || 'Unassigned') : ''}`, l.id)))}
       ${sec('Assigned to you', g.assigned.slice(0, 15).map((x) => item('assigned', esc(x.lead_name || 'Lead'), `${esc(x.by_name)} assigned it to you · ${esc(rel(x.at))}`, x.lead_id, Date.parse(x.at) > s)))}
       ${sec('New leads waiting for an owner', g.fresh.slice(0, 15).map((l) => item('fresh', esc(l.name || 'Lead'), `${esc(l.city)} · came in ${esc(rel(l.created))}`, l.id, Date.parse(l.created) > s)))}
-      ${!g.soon.length && !g.over.length && !g.today.length && !g.assigned.length && !g.fresh.length ? '<div class="empty"><b>All clear</b>No reminders right now.</div>' : ''}
+      ${!g.waiting.length && !g.soon.length && !g.over.length && !g.today.length && !g.assigned.length && !g.fresh.length ? '<div class="empty"><b>All clear</b>No reminders right now.</div>' : ''}
     </div>
     <div class="nfoot">${perm === 'default' ? '<button class="btn wide" id="n-perm">Turn on pop-up alerts</button><small>Get a pop-up 10 minutes before each follow-up and when a lead is assigned to you, while the CRM is open.</small>'
       : perm === 'granted' ? '<small>Pop-up alerts are on while the CRM is open.</small>' : perm === 'denied' ? '<small>Pop-up alerts are blocked in this browser\'s site settings.</small>' : ''}</div>`;
@@ -551,6 +642,12 @@
       if (!l.next_followup) continue;
       const due = Date.parse(l.next_followup), k = `f:${l.id}:${l.next_followup}`;
       if (due - t <= 10 * 60000 && due - t > -5 * 60000 && !done.has(k)) { mark(k); notify(`Follow-up ${due > t ? 'in ' + Math.max(1, Math.round((due - t) / 60000)) + ' min' : 'now'}: ${l.name || 'lead'}`, `${l.phone || ''} · ${l.city || ''}${l.sub_status ? ' · ' + l.sub_status : ''}`, `/#/today`, k); }
+    }
+    const limit = (isAdmin() ? ADMIN_WAIT_MIN : BDE_WAIT_MIN) * 60000;
+    for (const l of S.leads) {
+      if (!isWaiting(l) || waitMs(l) < limit) continue;
+      const k = `w:${l.id}:${l.assigned_at || l.created}`;
+      if (!done.has(k)) { mark(k); notify(`No first call yet: ${l.name || 'lead'}`, `Waiting ${fmtDur(waitMs(l))}${isAdmin() ? ' · ' + (l.owner_name || 'Unassigned') : ''} · ${l.phone || ''}`, '/#/today', k); }
     }
     for (const x of N.assigned) {
       const k = `a:${x.id}`;
@@ -637,6 +734,7 @@
     }
     $('#auth').hidden = true; $('#app').hidden = false;
     updateInstall();
+    $('#act-item').hidden = !isAdmin();
     $('#me-name').textContent = S.me.name; $('#me-role').textContent = S.me.super ? 'Super admin' : S.me.role === 'admin' ? 'Admin' : 'BDE';
     $('#me-avatar').textContent = initials(S.me.name); $('#me-avatar').style.setProperty('--c', colorFor(S.me.id));
     if (!/^#\/[a-z]+/.test(location.hash) || location.hash.startsWith('#/invite')) location.hash = '#/today';
@@ -663,6 +761,7 @@
     $('#menu').onclick = async (e) => {
       const act = e.target.closest('button')?.dataset.act; if (!act) return;
       if (act === 'install') install();
+      if (act === 'activity') location.hash = '#/activity';
       if (act === 'theme') { const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n; localStorage.setItem('scope-crm-theme', n); }
       if (act === 'password') passwordBox();
       if (act === 'logout') { await api('POST', '/api/logout').catch(() => {}); S.me = null; S.leads = []; location.hash = '#/'; showAuth('login'); }

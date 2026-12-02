@@ -82,7 +82,8 @@ function newInvite() { const token = randomToken(24); return { token, invite: { 
 const validEmail = (e) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 // ------------------------------------------------------------------ leads
-function view(base, file, no, names) {
+const crmStart = (users) => users.map((u) => u.created).filter(Boolean).sort()[0] || null;
+function view(base, file, no, names, start = null) {
   const d = file?.data || {};
   const acts = d.activities || [];
   const work = acts.filter((a) => TYPES[a.type]);
@@ -94,14 +95,19 @@ function view(base, file, no, names) {
     status: d.status || '', sub_status: d.sub_status || '', next_followup: d.next_followup || null,
     touches: work.filter((a) => a.type !== 'note').length, last_activity_at: last?.at || null, last_type: last?.type || null, last_outcome: last?.outcome || null,
     notes_from_sheet: acts.filter((a) => a.type === 'import').length, updated_at: d.updated_at || null, sha: file?.sha || null,
+    // speed to lead: when the current owner got the lead, and the first call / WhatsApp / meeting logged in the CRM
+    assigned_at: d.owner ? ([...acts].reverse().find((a) => a.type === 'assign' && a.changes?.owner?.[1] === d.owner)?.at || null) : null,
+    first_touch_at: work.find((a) => a.type !== 'note')?.at || null,
+    pre_crm: !!(start && base.created && base.created < start) || acts.some((a) => a.type === 'import'),
   };
 }
 async function allLeads({ fresh = false } = {}) {
   const [rows, files, { users }] = await Promise.all([readSheet({ fresh }), loadFiles(fresh), loadUsers()]);
   const names = new Map(users.map((u) => [u.id, u.name]));
   const left = new Map(files);
-  const out = rows.map((b, i) => { const f = left.get(b.id); left.delete(b.id); return { lead: view(b, f, i + 1, names), base: b, file: f }; });
-  for (const f of left.values()) out.push({ lead: view(f.data.base || { id: f.data.id }, f, null, names), base: f.data.base || { id: f.data.id }, file: f });
+  const start = crmStart(users);
+  const out = rows.map((b, i) => { const f = left.get(b.id); left.delete(b.id); return { lead: view(b, f, i + 1, names, start), base: b, file: f }; });
+  for (const f of left.values()) out.push({ lead: view(f.data.base || { id: f.data.id }, f, null, names, start), base: f.data.base || { id: f.data.id }, file: f });
   return out;
 }
 const baseSnapshot = (b) => { const { sheet, ...rest } = b; return rest; };
@@ -233,7 +239,7 @@ async function route(req, path, method) {
       const fresh = await getStore().get(leadPath(b));
       const { users } = await loadUsers();
       const names = new Map(users.map((u) => [u.id, u.name]));
-      const lead = view(entry.base, fresh ? { data: fresh.data, sha: fresh.sha } : null, entry.lead.no, names);
+      const lead = view(entry.base, fresh ? { data: fresh.data, sha: fresh.sha } : null, entry.lead.no, names, crmStart(users));
       const activities = (fresh?.data?.activities || []).map((x) => ({ ...x, by_name: x.by === 'sheet' ? 'Google Sheet' : names.get(x.by) || x.by })).reverse();
       return json({ lead, activities });
     }

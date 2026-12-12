@@ -80,8 +80,10 @@
         <form id="f"><label class="field">Username or email<input type="text" name="login" autocomplete="username" required></label>
         <label class="field">Password<input type="password" name="password" autocomplete="current-password" required></label>
         <p class="err" id="e">${esc(msg)}</p><button class="btn wide">Sign in</button></form>
-        <p class="small muted">New here? Open the invite link your admin sent you.</p>`;
+        <p class="small muted">New here? Open the invite link your admin sent you.</p>
+        <p class="small"><a href="#" id="forgot">Forgot the super admin password?</a></p>`;
       $('#f').onsubmit = (ev) => submitAuth(ev, '/api/login');
+      $('#forgot').onclick = (ev) => { ev.preventDefault(); showAuth('reset'); };
     } else if (kind === 'setup') {
       b.innerHTML = `<h2>Set up Scope CRM</h2><p>Create the first admin account. You need the setup code from Netlify (SETUP_CODE).</p>
         <form id="f"><label class="field">Setup code<input type="password" name="code" required autocomplete="off"></label>
@@ -90,6 +92,15 @@
         <label class="field">Choose a password (8+ characters)<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
         <p class="err" id="e">${esc(msg)}</p><button class="btn wide">Create admin account</button></form>`;
       $('#f').onsubmit = (ev) => submitAuth(ev, '/api/setup');
+    } else if (kind === 'reset') {
+      b.innerHTML = `<h2>Reset super admin password</h2><p>Enter the setup code from Netlify (Project configuration → Environment variables → <b>SETUP_CODE</b>) and choose a new password. Other team members: ask an admin for a reset link instead.</p>
+        <form id="f"><label class="field">Setup code<input type="password" name="code" required autocomplete="off"></label>
+        <label class="field">New password (8+ characters)<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+        <label class="field">Repeat new password<input type="password" name="again" autocomplete="new-password" required></label>
+        <p class="err" id="e">${esc(msg)}</p><button class="btn wide">Reset password and sign in</button></form>
+        <p class="small"><a href="#" id="back">← Back to sign in</a></p>`;
+      $('#f').onsubmit = (ev) => { if (ev.target.password.value !== ev.target.again.value) { ev.preventDefault(); $('#e').textContent = 'The two passwords do not match.'; return; } submitAuth(ev, '/api/setup/reset'); };
+      $('#back').onclick = (ev) => { ev.preventDefault(); showAuth('login'); };
     } else if (kind === 'invite') {
       b.innerHTML = `<h2>Welcome${extra.name ? ', ' + esc(extra.name.split(' ')[0]) : ''}</h2><p>Choose a password for your Scope CRM account. Your username is <b>${esc(extra.username || '')}</b>.</p>
         <form id="f"><label class="field">New password (8+ characters)<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>

@@ -127,6 +127,20 @@ async function route(req, path, method) {
 
   if (method !== 'GET' && req.headers.get('x-requested-with') !== 'scope-crm') throw new HttpError(403, 'Blocked request.');
 
+  // --- super admin password reset with the setup code (for when the super admin is locked out)
+  if (a === 'setup' && b === 'reset' && method === 'POST') {
+    const p = await body(req);
+    if (!process.env.SETUP_CODE || !safeEqual(str(p.code), process.env.SETUP_CODE)) { await sleep(1200); throw new HttpError(401, 'Wrong setup code.'); }
+    const problem = passwordProblem(p.password);
+    if (problem) throw new HttpError(400, problem);
+    const { users, sha } = await loadUsers(true);
+    const sup = users.find((u) => u.id === superId(users));
+    if (!sup) throw new HttpError(404, 'There is no admin account yet. Use the setup screen instead.');
+    const updated = { ...sup, active: true, role: 'admin', super: true, pass: hashPassword(p.password), invite: null, sv: (sup.sv || 0) + 1 };
+    await saveUsers(users.map((x) => (x.id === sup.id ? updated : x)), sha, `Super admin ${sup.id} reset their password with the setup code`);
+    return startSession(req, updated);
+  }
+
   // --- first admin setup
   if (a === 'setup') {
     const { users, sha } = await loadUsers(true);

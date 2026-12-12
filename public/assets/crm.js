@@ -214,6 +214,25 @@
     if (dates.length) { $('#p-day').min = dates.reduce((a, b) => (a < b ? a : b)); $('#p-day').max = dates.reduce((a, b) => (a > b ? a : b)); }
     $('#p-clear').hidden = !periodOn();
     box.classList.toggle('on', periodOn());
+    renderDaybar();
+  }
+  // Day buttons (same as the dashboard): "All days" + the most recent days that have leads, with counts.
+  const DAYBAR_DAYS = 10;
+  function renderDaybar() {
+    const bar = $('#daybar'); if (!bar) return;
+    bar.hidden = page() === 'today' || page() === 'calendar' || !S.leads.length;
+    if (bar.hidden) return;
+    const counts = new Map();
+    for (const l of S.leads) if (l.date) counts.set(l.date, (counts.get(l.date) || 0) + 1);
+    let days = [...counts.keys()].sort().reverse().slice(0, DAYBAR_DAYS);
+    if (S.period.day && !days.includes(S.period.day)) days = [S.period.day, ...days];
+    days.sort();
+    const fmtDay = (k) => { const d = new Date(k + 'T00:00:00'); return `${d.toLocaleDateString('en-IN', { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString('en-IN', { month: 'short' })}`; };
+    const btn = (v, label, n) => `<button type="button" data-day="${v}" aria-pressed="${(S.period.day || '') === v && (!!v || !S.period.year)}">${esc(label)}<small>${n} lead${n === 1 ? '' : 's'}</small></button>`;
+    bar.innerHTML = `<div class="seg days">${btn('', 'All days', S.leads.length)}${days.map((k) => btn(k, fmtDay(k), counts.get(k) || 0)).join('')}</div>${periodOn() ? '<button type="button" class="ghost sm" data-day-clear>Clear</button>' : ''}`;
+    $$('[data-day]', bar).forEach((b) => { b.onclick = () => { const d = b.dataset.day; S.period = d ? { day: d, year: d.slice(0, 4), month: d.slice(5, 7) } : { year: '', month: '', day: '' }; S.selected.clear(); render(); }; });
+    const clr = $('[data-day-clear]', bar); if (clr) clr.onclick = () => { S.period = { year: '', month: '', day: '' }; S.selected.clear(); render(); };
+    const on = $('button[aria-pressed="true"]', bar); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   const searchMatch = (l, q) => !q || [l.name, l.phone, l.city, l.qualification, l.owner_name, l.sub_status, l.status, l.no && '#' + l.no].join(' ').toLowerCase().includes(q);
 

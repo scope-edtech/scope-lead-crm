@@ -35,6 +35,23 @@ The sheet is only for intake. After the one-time import, update leads in the CRM
 
 Click any lead to call or WhatsApp it, log what happened, change status and stage, set the next follow-up, and see its full history.
 
+## Two-way sync with the Google Sheet
+
+- **Sheet → CRM (automatic):** about every minute the CRM re-reads Sheet 2. If "Handled by", "Status", "Sub status" or a "Call Remark" changed in the sheet, the lead is updated in the CRM and its history shows "Updated in the Google Sheet". A "Handled by" name must match an active BDE's first name; otherwise the owner is left as is and a note says why.
+- **CRM → Sheet:** every save (call, WhatsApp, meeting, note, status, stage, assignment) also updates that lead's row: "Handled by", "Status", "Sub status", and the note goes into the next empty "Call Remark" column (or is added to the last one), e.g. `No answer - called twice - 12 Dec (Janhavi)`. If the sheet can't be reached, the update is queued and retried automatically.
+- The CRM remembers what it last wrote to each row, so its own writes are never read back as edits.
+- Team → **Google Sheet sync** shows the status, anything queued, and has a **Sync now** button.
+
+### Set up writing to the sheet (once, about 5 minutes)
+
+1. Open the lead sheet → **Extensions → Apps Script**. Replace everything in `Code.gs` with [`apps-script/Code.gs`](apps-script/Code.gs) and click **Save**.
+2. **Project Settings** (gear icon) → **Script properties** → **Add script property**: name `CRM_SECRET`, value: a long random password you make up. Save.
+3. **Deploy → New deployment** → type **Web app** → Execute as **Me**, Who has access **Anyone** → **Deploy**. Allow the permissions Google asks for (it needs to edit this sheet). Copy the **Web app URL**.
+4. In Netlify → scope-lead-crm → **Environment variables**, add `SHEET_WRITE_URL` = the Web app URL and `SHEET_WRITE_SECRET` = the same value as `CRM_SECRET`. Then **Deploys → Trigger deploy**.
+5. In the CRM, Team → Google Sheet sync should show "CRM → Sheet: connected".
+
+If you later edit the script, use **Deploy → Manage deployments → Edit → New version** so the URL stays the same.
+
 ## Use it as a phone app
 
 The CRM installs like an app (no Play Store or App Store needed) and has its own phone layout: bottom tab bar, lead cards, full-screen lead panel with big Call and WhatsApp buttons.

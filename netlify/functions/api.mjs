@@ -1,6 +1,7 @@
 // Scope CRM API: one function serving every /api/* route.
 import { getStore, Conflict } from '../lib/store.mjs';
 import { readSheet } from '../lib/sheet.mjs';
+import { snapshotFromSheet, sameSnap, writeConfigured, writeRows, remarkText } from '../lib/sheetsync.mjs';
 import { hashPassword, checkPassword, signSession, readSession, randomToken, sha256, safeEqual, passwordProblem } from '../lib/auth.mjs';
 
 // ------------------------------------------------------------------ vocabulary
@@ -96,7 +97,8 @@ function view(base, file, no, names, start = null) {
     touches: work.filter((a) => a.type !== 'note').length, last_activity_at: last?.at || null, last_type: last?.type || null, last_outcome: last?.outcome || null,
     notes_from_sheet: acts.filter((a) => a.type === 'import').length, updated_at: d.updated_at || null, sha: file?.sha || null,
     // speed to lead: when the current owner got the lead, and the first call / WhatsApp / meeting logged in the CRM
-    assigned_at: d.owner ? ([...acts].reverse().find((a) => a.type === 'assign' && a.changes?.owner?.[1] === d.owner)?.at || null) : null,
+    assigned_at: d.owner ? ([...acts].reverse().find((a) => (a.type === 'assign' || a.type === 'sheet') && a.changes?.owner?.[1] === d.owner)?.at || null) : null,
+    sheet_pending: !!d.sheet_pending,
     first_touch_at: work.find((a) => a.type !== 'note')?.at || null,
     pre_crm: !!(start && base.created && base.created < start) || acts.some((a) => a.type === 'import'),
   };
@@ -112,6 +114,78 @@ async function allLeads({ fresh = false } = {}) {
 }
 const baseSnapshot = (b) => { const { sheet, ...rest } = b; return rest; };
 const canSee = (user, lead) => user.role === 'admin' || lead.owner === user.id;
+
+// ------------------------------------------------------------------ Google Sheet sync
+const firstNameOf = (n) => (n || '').trim().toLowerCase().split(/\s+/)[0] || '';
+const SYNC_MS = Number(process.env.SYNC_EVERY_MS ?? 45000);
+const syncState = { at: 0, ok_at: null, error: null, running: null };
+function rowUpdate(d, users, remark = '') {
+  const owner = d.owner ? users.find((u) => u.id === d.owner)?.name || '' : '';
+  return { id: d.id, owner, status: d.status || '', sub_status: d.sub_status || '', remark };
+}
+/** Write a lead's row to the sheet now; on failure keep it queued for the next sync. Mutates data. */
+async function pushToSheet(data, users, remark = '') {
+  if (!writeConfigured() || !data.base) return;
+  const queue = [...(data.sheet_queue || []), remark].filter(Boolean);
+  try {
+    const got = await writeRows([rowUpdate(data, users, queue.join('\n'))]);
+    const snap = got.get(String(data.id));
+    if (!snap) throw new Error('row not found in the sheet');
+    data.sheet_seen = snap; data.sheet_pending = false; data.sheet_queue = [];
+  } catch (e) {
+    console.error('sheet write failed:', e.message);
+    data.sheet_pending = true; data.sheet_queue = queue; syncState.error = e.message;
+  }
+}
+/** Bring sheet edits into the CRM and retry queued sheet writes. Runs at most every SYNC_MS per server. */
+async function syncSheet({ force = false } = {}) {
+  if (syncState.running) return syncState.running;
+  if (!force && Date.now() - syncState.at < SYNC_MS) return;
+  syncState.at = Date.now();
+  syncState.running = (async () => {
+    const [rows, files, { users }] = await Promise.all([readSheet({ fresh: true }), loadFiles(true), loadUsers()]);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const findBde = (n) => { const f = firstNameOf(n); return f ? users.find((u) => u.active && u.role === 'bde' && firstNameOf(u.name) === f) : null; };
+    const now = new Date().toISOString(), out = [], retry = [];
+    for (const f of files.values()) {
+      const d = f.data, row = byId.get(d.id);
+      if (!row || !row.sheet) continue;
+      const snap = snapshotFromSheet(row.sheet);
+      if (d.sheet_pending) { retry.push(f); continue; }
+      if (!d.sheet_seen) { out.push({ f, data: { ...d, sheet_seen: snap } }); continue; } // first sync: remember the row
+      if (sameSnap(snap, d.sheet_seen)) continue;
+      const seen = d.sheet_seen, next = { ...d }, ch = {}, notes = [];
+      if (snap.owner !== seen.owner) {
+        const o = snap.owner ? findBde(snap.owner) : null;
+        if (!snap.owner && d.owner) { ch.owner = [d.owner, null]; next.owner = null; }
+        else if (o && o.id !== d.owner) { ch.owner = [d.owner || null, o.id]; next.owner = o.id; }
+        else if (snap.owner && !o) notes.push(`"Handled by" changed to ${snap.owner} in the sheet; no active BDE has that name, so the owner was not changed.`);
+      }
+      if (snap.status !== seen.status && (snap.status === '' || STATUSES.includes(snap.status)) && snap.status !== (d.status || '')) { ch.status = [d.status || null, snap.status || null]; next.status = snap.status; }
+      if (snap.sub_status !== seen.sub_status && (snap.sub_status === '' || SUBS.includes(snap.sub_status)) && snap.sub_status !== (d.sub_status || '')) { ch.sub_status = [d.sub_status || null, snap.sub_status || null]; next.sub_status = snap.sub_status; }
+      const newRemarks = snap.remarks.filter((r) => !seen.remarks.includes(r));
+      const note = [...newRemarks, ...notes].join('\n');
+      if (Object.keys(ch).length || note) next.activities = [...(d.activities || []), { id: randomToken(6), at: now, by: 'sheet', type: 'sheet', note, changes: ch }];
+      next.sheet_seen = snap; next.updated_at = now; next.updated_by = 'sheet';
+      out.push({ f, data: next });
+    }
+    if (retry.length && writeConfigured()) {
+      try {
+        const got = await writeRows(retry.map((f) => rowUpdate(f.data, users, (f.data.sheet_queue || []).join('\n'))));
+        for (const f of retry) { const s = got.get(String(f.data.id)); if (s) out.push({ f, data: { ...f.data, sheet_seen: s, sheet_pending: false, sheet_queue: [] } }); }
+      } catch (e) { syncState.error = e.message; console.error('sheet retry failed:', e.message); }
+    }
+    if (out.length) {
+      try {
+        await getStore().putMany(out.map((x) => ({ path: leadPath(x.data.id), data: x.data })), `Sync with the Google Sheet: ${out.length} lead(s)`, Object.fromEntries(out.map((x) => [leadPath(x.data.id), x.f.sha])));
+      } catch (e) { if (!(e instanceof Conflict)) throw e; } // someone saved meanwhile: try again next round
+      forgetFiles();
+    }
+    syncState.ok_at = new Date().toISOString();
+    if (!retry.length) syncState.error = null;
+  })().catch((e) => { syncState.error = e.message; console.error('sheet sync failed:', e); }).finally(() => { syncState.running = null; });
+  return syncState.running;
+}
 
 function validFollowup(v) {
   if (v === null || v === '') return null;
@@ -243,6 +317,7 @@ async function route(req, path, method) {
   // --- leads
   if (a === 'leads' && method === 'GET' && !b) {
     const fresh = new URL(req.url).searchParams.has('fresh');
+    await syncSheet({ force: fresh && admin });
     const list = (await allLeads({ fresh })).map((x) => x.lead).filter((l) => canSee(me, l));
     return json({ leads: list, synced: new Date().toISOString() });
   }
@@ -277,9 +352,10 @@ async function route(req, path, method) {
       const now = new Date().toISOString();
       const activity = { id: randomToken(6), at: now, by: me.id, type, outcome, note, changes };
       const data = { ...d, ...next, base: d.base || baseSnapshot(entry.base), updated_at: now, updated_by: me.id, activities: [...(d.activities || []), activity] };
+      if (entry.base.sheet) { const { users } = await loadUsers(); await pushToSheet(data, users, remarkText({ outcome, note, at: now, byName: me.name })); }
       await getStore().put(leadPath(b), data, cur?.sha || null, `${me.id}: ${TYPES[type]}${outcome ? ` (${outcome})` : ''} on lead ${entry.lead.no ?? b}`);
       forgetFiles();
-      return json({ ok: true });
+      return json({ ok: true, sheet: data.sheet_pending ? 'queued' : writeConfigured() && entry.base.sheet ? 'written' : 'off' });
     }
   }
 
@@ -301,6 +377,13 @@ async function route(req, path, method) {
       if ((d.owner || null) === (owner?.id || null)) continue;
       expected[leadPath(id)] = e.file?.sha || null;
       files.push({ path: leadPath(id), data: { ...d, owner: owner?.id || null, updated_at: now, updated_by: me.id, activities: [...(d.activities || []), { id: randomToken(6), at: now, by: me.id, type: 'assign', changes: { owner: [d.owner || null, owner?.id || null] } }] } });
+    }
+    if (files.length && writeConfigured()) {
+      const inSheet = files.filter((f) => all.get(f.data.id)?.base?.sheet);
+      try {
+        const got = await writeRows(inSheet.map((f) => rowUpdate(f.data, users, (f.data.sheet_queue || []).join('\n'))));
+        for (const f of inSheet) { const s = got.get(String(f.data.id)); if (s) Object.assign(f.data, { sheet_seen: s, sheet_pending: false, sheet_queue: [] }); else f.data.sheet_pending = true; }
+      } catch (e) { syncState.error = e.message; for (const f of inSheet) f.data.sheet_pending = true; }
     }
     if (files.length) await getStore().putMany(files, `${me.id} assigned ${files.length} lead(s) to ${owner?.id || 'nobody'}`, expected);
     forgetFiles();
@@ -336,7 +419,7 @@ async function route(req, path, method) {
       files.push({ path: leadPath(base.id), data: {
         id: base.id, base: baseSnapshot(base), owner: owner?.id || null,
         status: STATUSES.includes(s.status) ? s.status : '', sub_status: SUBS.includes(s.sub_status) ? s.sub_status : '', next_followup: null,
-        updated_at: now, updated_by: me.id,
+        updated_at: now, updated_by: me.id, sheet_seen: snapshotFromSheet(s),
         activities: s.remarks.map((r) => ({ id: randomToken(6), at: now, by: 'sheet', type: 'import', note: r })),
       } });
     }
@@ -354,10 +437,23 @@ async function route(req, path, method) {
     const names = new Map(users.map((u) => [u.id, u.name]));
     const items = [];
     for (const { lead, file } of await allLeads()) for (const x of file?.data?.activities || []) {
-      if (x.type === 'assign' && x.changes?.owner?.[1] === me.id && x.by !== me.id && Date.parse(x.at) >= since) items.push({ kind: 'assigned', id: x.id, at: x.at, by_name: names.get(x.by) || x.by, lead_id: lead.id, lead_name: lead.name, lead_no: lead.no });
+      if ((x.type === 'assign' || x.type === 'sheet') && x.changes?.owner?.[1] === me.id && x.by !== me.id && Date.parse(x.at) >= since) items.push({ kind: 'assigned', id: x.id, at: x.at, by_name: x.by === 'sheet' ? 'Google Sheet' : names.get(x.by) || x.by, lead_id: lead.id, lead_name: lead.name, lead_no: lead.no });
     }
     items.sort((x, y) => y.at.localeCompare(x.at));
     return json({ items: items.slice(0, 50) });
+  }
+
+  // --- Google Sheet sync status (admin)
+  if (a === 'sync' && method === 'GET') {
+    needAdmin();
+    const files = await loadFiles();
+    return json({ write_configured: writeConfigured(), last_sync_at: syncState.ok_at, error: syncState.error, queued: [...files.values()].filter((f) => f.data.sheet_pending).length });
+  }
+  if (a === 'sync' && method === 'POST') {
+    needAdmin();
+    await syncSheet({ force: true });
+    const files = await loadFiles();
+    return json({ write_configured: writeConfigured(), last_sync_at: syncState.ok_at, error: syncState.error, queued: [...files.values()].filter((f) => f.data.sheet_pending).length });
   }
 
   // --- team activity feed (admin)
@@ -367,7 +463,7 @@ async function route(req, path, method) {
     const { users } = await loadUsers();
     const names = new Map(users.map((u) => [u.id, u.name]));
     const items = [];
-    for (const { lead, file } of await allLeads()) for (const x of file?.data?.activities || []) if (x.type !== 'import') items.push({ ...x, by_name: names.get(x.by) || x.by, lead_id: lead.id, lead_name: lead.name, lead_no: lead.no });
+    for (const { lead, file } of await allLeads()) for (const x of file?.data?.activities || []) if (x.type !== 'import') items.push({ ...x, by_name: x.by === 'sheet' ? 'Google Sheet' : names.get(x.by) || x.by, lead_id: lead.id, lead_name: lead.name, lead_no: lead.no });
     items.sort((x, y) => y.at.localeCompare(x.at));
     return json({ items: items.slice(0, limit) });
   }

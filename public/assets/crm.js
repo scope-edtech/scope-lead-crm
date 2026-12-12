@@ -28,7 +28,7 @@
   const initials = (n) => String(n || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const avatar = (id, name, cls = '') => `<span class="avatar ${cls}" style="--c:${colorFor(id)}">${esc(initials(name))}</span>`;
   const STAGE_C = { '': '#94a3b8', Attempted: '#a78bfa', 'Call Back': '#fbbf24', Interested: '#22d3ee', 'Meeting Scheduled': '#818cf8', 'Meeting Done': '#34d399', Enrolled: '#10b981', 'Not Interested': '#fb7185' };
-  const TYPE_C = { call: '#60a5fa', whatsapp: '#34d399', meeting: '#a78bfa', note: '#94a3b8', assign: '#fbbf24', import: '#64748b' };
+  const TYPE_C = { call: '#60a5fa', whatsapp: '#34d399', meeting: '#a78bfa', note: '#94a3b8', assign: '#fbbf24', import: '#64748b', sheet: '#0f9d58' };
   const CLOSED = new Set(['Enrolled', 'Not Interested']);
 
   // ---------- time ----------
@@ -446,6 +446,7 @@
           <td>${statusOf(u)}</td><td style="text-align:right">${can ? `<button class="ghost sm" data-invite="${esc(u.id)}">${u.has_password ? 'Reset password link' : 'Invite link'}</button>` : '<span class="muted small">Only the super admin can change this</span>'}
           ${u.id !== S.me.id && can && !u.super ? `<button class="ghost sm ${u.active ? 'danger' : ''}" data-active="${esc(u.id)}" data-on="${u.active ? 0 : 1}">${u.active ? 'Deactivate' : 'Reactivate'}</button>` : ''}</td></tr>`; }).join('')}
         </tbody></table></div></section>
+      <section class="card" id="sync-card"><div class="card-head"><div><h3>Google Sheet sync</h3><p>Checking…</p></div></div></section>
       <section class="card"><div class="card-head"><div><h3>Bring in work from the Google Sheet</h3><p>${untracked ? `${untracked} lead(s) are not in the CRM yet. Import copies each lead's BDE (Handled by), Status, Sub status and call remarks. BDEs named in the sheet who have no account yet are added automatically; send them their invite link afterwards. After importing, update leads here, not in the sheet.` : 'Every lead from the sheet is already in the CRM. New leads appear automatically.'}</p></div>
         ${untracked ? '<button class="btn green" id="import">Import from sheet</button>' : ''}</div></section>`;
     $('#add-user').onsubmit = async (e) => {
@@ -455,8 +456,23 @@
     $$('[data-invite]').forEach((b) => b.onclick = async () => { try { const r = await api('POST', `/api/users/${encodeURIComponent(b.dataset.invite)}/invite`); const u = S.users.find((x) => x.id === b.dataset.invite); await vTeam(); showInvite(u?.name, r.invite_url); } catch (e) { fail(e); } });
     $$('[data-active]').forEach((b) => b.onclick = () => confirmBox(b.dataset.on === '1' ? 'Give this person access again?' : 'Deactivate this person? They are signed out at once and can no longer open the CRM. Their leads stay assigned to them until you reassign them.', async () => { await api('PATCH', `/api/users/${encodeURIComponent(b.dataset.active)}`, { active: b.dataset.on === '1' }); toast('Saved'); await vTeam(); }));
     $$('[data-role]').forEach((s) => s.onchange = async () => { try { await api('PATCH', `/api/users/${encodeURIComponent(s.dataset.role)}`, { role: s.value }); toast('Role updated'); await vTeam(); } catch (e) { fail(e); } });
+    renderSyncCard();
     const imp = $('#import');
     if (imp) imp.onclick = runImport;
+  }
+  async function renderSyncCard(run = false) {
+    const card = $('#sync-card'); if (!card) return;
+    let s;
+    try { s = await api(run ? 'POST' : 'GET', '/api/sync'); } catch (e) { card.innerHTML = `<div class="card-head"><div><h3>Google Sheet sync</h3><p class="err">${esc(e.message)}</p></div></div>`; return; }
+    const line = (good, text) => `<li class="${good ? 'ok' : 'warn'}"><span>${good ? '✓' : '!'}</span>${text}</li>`;
+    card.innerHTML = `<div class="card-head"><div><h3>Google Sheet sync</h3><p>Edits made in the sheet (Handled by, Status, Sub status, Call Remarks) come into the CRM within about a minute. CRM updates are written back to the sheet when the sheet connection is set up.</p></div><button class="ghost" id="sync-now">Sync now</button></div>
+      <ul class="sync-list">
+        ${line(!!s.last_sync_at, s.last_sync_at ? `Sheet → CRM: last checked ${esc(rel(s.last_sync_at))}` : 'Sheet → CRM: not checked yet on this server')}
+        ${line(s.write_configured, s.write_configured ? 'CRM → Sheet: connected' : 'CRM → Sheet: not set up yet (add SHEET_WRITE_URL and SHEET_WRITE_SECRET in Netlify; steps in the README)')}
+        ${s.queued ? line(false, `${s.queued} lead update(s) waiting to be copied to the sheet; retried automatically`) : ''}
+        ${s.error ? line(false, `Last problem: ${esc(s.error)}`) : ''}
+      </ul>`;
+    $('#sync-now').onclick = async () => { $('#sync-now').disabled = true; await renderSyncCard(true); await loadLeads({ fresh: true }); toast('Synced with the Google Sheet'); };
   }
   // Who may manage whom: the super admin can manage everyone; other admins can manage BDEs and themselves.
   const canManage = (u) => u.id === S.me.id || (!u.super && (u.role !== 'admin' || !!S.me.super));
@@ -484,7 +500,7 @@
   function actSentence(i) {
     const lead = `<b>${esc(i.lead_name || 'a lead')}</b>`;
     const T = { call: 'called', whatsapp: 'messaged', meeting: 'met', note: 'added a note on' };
-    let s = i.type === 'assign' ? `<b>${esc(i.by_name)}</b> assigned ${lead}` : `<b>${esc(i.by_name)}</b> ${T[i.type] || 'updated'} ${lead}`;
+    let s = i.type === 'sheet' ? `<b>Google Sheet</b> updated ${lead}` : i.type === 'assign' ? `<b>${esc(i.by_name)}</b> assigned ${lead}` : `<b>${esc(i.by_name)}</b> ${T[i.type] || 'updated'} ${lead}`;
     if (i.outcome) s += `<span class="tag">${esc(i.outcome)}</span>`;
     return s + changesText(i.changes, true);
   }
@@ -523,6 +539,7 @@
         <div class="sub">${pill(l.status)}<span>${esc(l.sub_status || 'No stage')}</span>${l.no ? `<span>· Lead #${l.no}</span>` : ''}<span>· ${l.created ? 'Came in ' + esc(fmtDT(l.created)) : ''}</span></div></div>
         <button class="icon-btn" id="d-close" aria-label="Close">${svg('close')}</button></div>
       <div class="d-body">
+        ${l.sheet_pending ? '<p class="sync-note">Waiting to copy this lead\'s latest update to the Google Sheet. It is retried automatically.</p>' : ''}
         <div class="contact">${tel ? `<a class="btn" href="tel:${esc(tel)}">${svg('phone')}Call ${esc(l.phone)}</a><a class="ghost" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${svg('chat')}WhatsApp</a>` : '<span class="muted">No phone number</span>'}
           <span style="margin-left:auto">${dueBadge(l)}</span></div>
         <dl class="facts">${fact('City', l.city)}${fact('Qualification', l.qualification)}${fact('Offline in Nashik?', l.offline)}${fact('Platform', l.platform)}${fact('Ad', l.ad)}${fact('Owner', l.owner_name || 'Unassigned')}</dl>
@@ -540,7 +557,7 @@
           <button class="btn" id="l-save">Save activity</button>
         </form>
         <div><p class="section-title">History (${activities.length})</p>
-          ${activities.length ? `<ol class="timeline">${activities.map((a) => `<li style="--c:${TYPE_C[a.type] || '#94a3b8'}"><span class="dot"></span><div class="t-head"><b>${esc(a.type === 'import' ? 'From the Google Sheet' : a.type === 'assign' ? `${a.by_name} assigned the lead` : `${({ call: 'Call', whatsapp: 'WhatsApp', meeting: 'Meeting', note: 'Note' })[a.type] || a.type} · ${a.by_name}`)}${a.outcome ? ` <span class="tag">${esc(a.outcome)}</span>` : ''}</b><time title="${esc(new Date(a.at).toLocaleString('en-IN'))}">${esc(fmtDT(a.at))}</time></div>${a.note ? `<div class="t-note">${esc(a.note)}</div>` : ''}${changesText(a.changes)}</li>`).join('')}</ol>` : '<p class="muted small">Nothing logged yet. Log the first call above.</p>'}</div>
+          ${activities.length ? `<ol class="timeline">${activities.map((a) => `<li style="--c:${TYPE_C[a.type] || '#94a3b8'}"><span class="dot"></span><div class="t-head"><b>${esc(a.type === 'import' ? 'From the Google Sheet' : a.type === 'sheet' ? 'Updated in the Google Sheet' : a.type === 'assign' ? `${a.by_name} assigned the lead` : `${({ call: 'Call', whatsapp: 'WhatsApp', meeting: 'Meeting', note: 'Note' })[a.type] || a.type} · ${a.by_name}`)}${a.outcome ? ` <span class="tag">${esc(a.outcome)}</span>` : ''}</b><time title="${esc(new Date(a.at).toLocaleString('en-IN'))}">${esc(fmtDT(a.at))}</time></div>${a.note ? `<div class="t-note">${esc(a.note)}</div>` : ''}${changesText(a.changes)}</li>`).join('')}</ol>` : '<p class="muted small">Nothing logged yet. Log the first call above.</p>'}</div>
       </div>`;
     const form = $('#log'); let type = 'call', touchedStage = false;
     $('#d-close').onclick = () => closeDrawer();

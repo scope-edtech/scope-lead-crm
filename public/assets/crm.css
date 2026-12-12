@@ -577,3 +577,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shad
   .cal-nav { flex-wrap: wrap; }
   .speed { font-size: 12px; }
 }
+
+/* Google Sheet sync */
+.sync-note { margin: 0; padding: 8px 12px; border-radius: 6px; background: #fff4e0; color: #8a5300; font-size: 12.5px; }
+[data-theme="dark"] .sync-note { background: rgba(245, 165, 36, .14); color: #f5a524; }
+.sync-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sync-list li { display: flex; gap: 8px; align-items: baseline; }
+.sync-list li span { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; }
+.sync-list li.ok span { background: #e6f4ec; color: var(--ok); } .sync-list li.warn span { background: #fff4e0; color: var(--warn); }

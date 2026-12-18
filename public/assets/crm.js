@@ -677,7 +677,7 @@
   // pop-up alerts (only while the app is open, in any tab or as the installed app)
   async function notify(title, body, url, tag) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const opts = { body, tag, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url } };
+    const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url } };
     try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) { await reg.showNotification(title, opts); return; } } catch { /* fall back */ }
     try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); location.hash = url.replace(/^\/?/, '').replace(/^#?/, '#'); }; } catch { /* ignore */ }
   }
@@ -730,7 +730,7 @@
   }
   function installBanner() {
     if (!canInstall() || localStorage.getItem('crm-install-dismissed')) return '';
-    return `<section class="card install-banner" id="install-banner"><img src="/icons/icon-192.png" alt="" width="44" height="44"><div><b>Install Scope CRM on this ${isIOS() ? 'iPhone' : 'device'}</b><span>Opens full screen from your home screen, like an app.</span></div><button class="btn" id="ib-go">Install</button><button class="icon-btn" id="ib-x" aria-label="Dismiss">${svg('close')}</button></section>`;
+    return `<section class="card install-banner" id="install-banner"><img src="icons/icon-192.png" alt="" width="44" height="44"><div><b>Install Scope CRM on this ${isIOS() ? 'iPhone' : 'device'}</b><span>Opens full screen from your home screen, like an app.</span></div><button class="btn" id="ib-go">Install</button><button class="icon-btn" id="ib-x" aria-label="Dismiss">${svg('close')}</button></section>`;
   }
   function wireInstallBanner() {
     const go = $('#ib-go'), x = $('#ib-x');
@@ -749,7 +749,7 @@
   }
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; updateInstall(); if (S.me && page() === 'today' && !$('#install-banner')) render(); });
   window.addEventListener('appinstalled', () => { installPrompt = null; updateInstall(); toast('Scope CRM is installed. Open it from your home screen.'); });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
   // ---------- small dialogs ----------
   function confirmBox(text, action) {

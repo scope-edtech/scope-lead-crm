@@ -4,3 +4,4 @@ node_modules/
 .netlify/
 Thumbs.db
 .DS_Store
+browser/node_modules/

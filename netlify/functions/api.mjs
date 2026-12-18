@@ -15,7 +15,8 @@ const SESSION_DAYS = 7;
 
 // ------------------------------------------------------------------ http helpers
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
-const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+// x-crm-set-cookie repeats set-cookie: browsers hide Set-Cookie from page code, and the GitHub Pages build runs this API in the page.
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers, ...(headers['set-cookie'] ? { 'x-crm-set-cookie': headers['set-cookie'] } : {}) } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function body(req) { try { const b = await req.json(); return b && typeof b === 'object' ? b : {}; } catch { throw new HttpError(400, 'Invalid request.'); } }
 const str = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -78,7 +79,7 @@ const isSuper = (u) => !!u && u.role === 'admin' && u.id === superId(lastUsers);
 const publicMe = (u) => ({ id: u.id, name: u.name, email: u.email || '', role: u.role, super: isSuper(u) });
 const publicUser = (u) => ({ ...publicMe(u), active: !!u.active, has_password: !!u.pass, invite_pending: !!u.invite && u.invite.exp > Date.now(), invite_expires: u.invite?.exp || null });
 const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'user';
-const inviteUrl = (req, token) => `${new URL(req.url).origin}/#/invite/${token}`;
+const inviteUrl = (req, token) => `${process.env.APP_URL || new URL(req.url).origin + '/'}#/invite/${token}`;
 function newInvite() { const token = randomToken(24); return { token, invite: { hash: sha256(token), exp: Date.now() + 7 * 864e5 } }; }
 const validEmail = (e) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 

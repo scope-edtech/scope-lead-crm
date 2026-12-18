@@ -2,22 +2,22 @@
   "name": "Scope CRM",
   "short_name": "Scope CRM",
   "description": "Track and follow up Nashik Internship leads.",
-  "id": "/",
-  "start_url": "/#/today",
-  "scope": "/",
+  "id": "./",
+  "start_url": "./#/today",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#f3f5f9",
   "theme_color": "#1b2437",
   "categories": ["business", "productivity"],
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Today's follow-ups", "url": "/#/today", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "All leads", "url": "/#/leads", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Unassigned leads", "url": "/#/unassigned", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Today's follow-ups", "url": "./#/today", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "All leads", "url": "./#/leads", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Unassigned leads", "url": "./#/unassigned", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

@@ -62,7 +62,7 @@ function githubStore(repo, token, branch) {
   const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
 
   async function api(method, path, body) {
-    const res = await fetch('https://api.github.com' + path, {
+    const res = await fetch((process.env.GITHUB_API || 'https://api.github.com') + path, {
       method,
       headers: {
         authorization: `Bearer ${token}`,

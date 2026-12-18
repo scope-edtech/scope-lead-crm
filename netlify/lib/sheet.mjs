@@ -72,7 +72,7 @@ export async function readSheet({ fresh = false } = {}) {
   if (!fresh && cache.rows && Date.now() - cache.at < 30000) return cache.rows;
   const id = process.env.SHEET_ID, gid = process.env.SHEET_GID || '0';
   if (!id && !process.env.SHEET_CSV_URL) throw Object.assign(new Error('SHEET_ID is not set in Netlify.'), { status: 503 });
-  const src = process.env.SHEET_CSV_URL || `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/export?format=csv&gid=${encodeURIComponent(gid)}`; // SHEET_CSV_URL: tests only
+  const src = process.env.SHEET_CSV_URL || `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/${process.env.SHEET_GVIZ ? 'gviz/tq?tqx=out:csv&' : 'export?format=csv&'}gid=${encodeURIComponent(gid)}`; // SHEET_GVIZ: browser build (this endpoint allows cross-origin reads) // SHEET_CSV_URL: tests only
   const res = await fetch(src, { redirect: 'follow', signal: AbortSignal.timeout(9000) });
   if (!res.ok || !(res.headers.get('content-type') || '').includes('text/csv')) {
     if (cache.rows) return cache.rows; // keep working on the last good copy

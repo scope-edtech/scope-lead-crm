@@ -92,3 +92,12 @@ node scripts/dev-server.mjs    # http://localhost:8890
 ```
 
 With `DATA_DIR` set, data is kept in a local folder instead of GitHub.
+
+## Host on GitHub Pages only (no Netlify)
+
+`docs/` is a build of this app whose API runs **inside the browser**, so GitHub Pages is the only host needed. Data still lives in the private data repo.
+
+- Rebuild after changing anything in `public/` or `netlify/`: `cd browser && npm install && npm run build`, then commit `docs/`.
+- Pages: Settings → Pages → Deploy from a branch → this branch, folder `/docs`.
+- First visit on each device shows **Connect to your data**: data repo, a fine-grained token (Contents read/write on that repo only), sheet id and gid, and a setup code. Settings stay in that browser; **Connection settings** on the sign-in page changes them.
+- Limits compared with Netlify: the token is held by every device, so sign-in and per-BDE visibility are enforced by the app, not by a server. Share the token only with the team and keep the data repo private. Writing back to the sheet needs the Apps Script URL and secret entered in Connection settings.

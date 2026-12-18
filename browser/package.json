@@ -1,0 +1,7 @@
+{
+  "name": "scope-crm-browser-build",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": { "@noble/hashes": "^1.5.0", "buffer": "^6.0.3", "esbuild": "^0.24.0" }
+}

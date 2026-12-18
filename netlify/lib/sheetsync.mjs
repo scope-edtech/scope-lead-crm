@@ -27,7 +27,7 @@ export async function writeRows(updates) {
   if (!writeConfigured() || !updates.length) return new Map();
   const res = await fetch(process.env.SHEET_WRITE_URL, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'text/plain;charset=utf-8' }, // plain text: avoids a CORS preflight that Apps Script cannot answer
     body: JSON.stringify({ secret: process.env.SHEET_WRITE_SECRET, gid: process.env.SHEET_GID || '', updates }),
     redirect: 'follow',
     signal: AbortSignal.timeout(7000),

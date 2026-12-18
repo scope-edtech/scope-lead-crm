@@ -3,7 +3,7 @@
  * - /api/*: always from the network, never cached (lead data and sign-in stay live and private).
  */
 const VERSION = 'scope-crm-v11';
-const SHELL = ['/', '/index.html', '/assets/crm.css?v=11', '/assets/crm.js?v=11', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL = ['./', 'index.html', 'assets/crm.css?v=11', 'assets/crm.js?v=11', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,7 +16,7 @@ self.addEventListener('activate', (e) => {
 // Tapping a reminder opens (or focuses) the app on that page
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/#/today';
+  const url = (e.notification.data && e.notification.data.url) || new URL('./#/today', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     for (const c of list) if (new URL(c.url).origin === location.origin) { c.navigate(url).catch(() => {}); return c.focus(); }
     return self.clients.openWindow(url);
@@ -26,11 +26,11 @@ self.addEventListener('notificationclick', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return; // network only
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/')) return; // network only
 
   if (req.mode === 'navigate') {
     // page: network first so updates show at once, cached copy when offline
-    e.respondWith(fetch(req).then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put('/index.html', copy)); return res; }).catch(() => caches.match('/index.html')));
+    e.respondWith(fetch(req).then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put('index.html', copy)); return res; }).catch(() => caches.match('index.html')));
     return;
   }
   // styles, script, icons: cached copy now, refreshed in the background

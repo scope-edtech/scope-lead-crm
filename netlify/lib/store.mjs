@@ -145,7 +145,11 @@ function githubStore(repo, token, branch) {
 
 // ---------------------------------------------------------------- Supabase (Postgres)
 function supabaseStore(url, key) {
-  const base = url.replace(/\/+$/, '') + '/rest/v1';
+  // Accept the Project URL however it was pasted: with /rest/v1 on the end, or even a dashboard link.
+  let origin = String(url).trim();
+  const ref = origin.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);
+  try { origin = ref ? `https://${ref[1]}.supabase.co` : new URL(/^https?:/.test(origin) ? origin : `https://${origin}`).origin; } catch { /* leave as typed */ }
+  const base = origin + '/rest/v1';
   async function api(method, path, body, prefer) {
     const res = await fetch(base + path, {
       method,

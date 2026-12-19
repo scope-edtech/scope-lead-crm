@@ -20,7 +20,7 @@ export function parseSources(text) {
 const packConf = (c) => { const { setupCode, ...safe } = c; return btoa(unescape(encodeURIComponent(JSON.stringify(safe)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 // Invite links carry the connection (".c=..." after the invite token), so a new BDE's browser connects itself.
 {
-  const m = location.hash.match(/\.c=([\w-]+)$/);
+  const m = location.hash.match(/\.c=([\w-]+)$/) || location.hash.match(/^#connect=([\w-]+)/); // invite link, or the team sign-in link
   if (m) {
     try { const c = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); if (c?.token && c?.repo) { localStorage.setItem('crm_conf', JSON.stringify(c)); localStorage.removeItem('crm_cookie'); } } catch { /* bad link */ }
     history.replaceState(null, '', location.pathname + location.search + location.hash.slice(0, m.index));

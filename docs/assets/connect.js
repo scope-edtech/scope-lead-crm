@@ -53,14 +53,37 @@
     };
   }
 
+  // Team link: #connect=<settings> saves the settings in this browser, then opens the sign-in page.
+  const m = location.hash.match(/^#connect=([\w-]+)/);
+  if (m) {
+    try {
+      const v = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+      if (v && v.repo && v.token) { localStorage.setItem(KEY, JSON.stringify(v)); localStorage.removeItem('crm_cookie'); }
+    } catch { /* bad link: show the connect screen */ }
+    history.replaceState(null, '', location.pathname + location.search);
+    location.reload();
+    return;
+  }
+  const teamLink = () => {
+    const c = load() || {}, { setupCode, ...rest } = c; // the setup code stays with the admin
+    const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(rest)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return location.origin + location.pathname + '#connect=' + b64;
+  };
+
   window.addEventListener('DOMContentLoaded', () => {
     if (!load()) { open(true); return; }
     const auth = document.getElementById('auth');
     if (auth) {
       const a = document.createElement('p');
       a.className = 'small'; a.style.cssText = 'text-align:center;margin-top:14px';
-      a.innerHTML = '<a href="#" id="conn-link">Connection settings</a>';
+      a.innerHTML = '<a href="#" id="conn-link">Connection settings</a> · <a href="#" id="team-link">Copy sign-in link for the team</a>';
       auth.appendChild(a);
+      a.querySelector('#team-link').onclick = async (e) => {
+        e.preventDefault();
+        const link = teamLink();
+        try { await navigator.clipboard.writeText(link); e.target.textContent = 'Link copied. Share it only with your team.'; }
+        catch { prompt('Copy this link and share it only with your team:', link); }
+      };
       a.querySelector('a').onclick = (e) => { e.preventDefault(); if (!document.getElementById('conn')) open(false); };
     }
   });

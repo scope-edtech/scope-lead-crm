@@ -22,7 +22,7 @@ await build({
 // wire the in-browser API and the connect screen into the page
 cpSync(join(here, 'connect.js'), join(docs, 'assets', 'connect.js'));
 const idx = join(docs, 'index.html');
-writeFileSync(idx, readFileSync(idx, 'utf8').replace('<script src="assets/crm.js?v=13"></script>', '<script src="assets/api.js?v=13"></script>\n<script src="assets/connect.js?v=13"></script>\n<script src="assets/crm.js?v=13"></script>'));
+writeFileSync(idx, readFileSync(idx, 'utf8').replace('<script src="assets/crm.js?v=14"></script>', '<script src="assets/api.js?v=14"></script>\n<script src="assets/connect.js?v=14"></script>\n<script src="assets/crm.js?v=14"></script>'));
 const sw = join(docs, 'sw.js');
-writeFileSync(sw, readFileSync(sw, 'utf8').replace("'manifest.webmanifest'", "'assets/connect.js?v=13', 'assets/api.js?v=13', 'manifest.webmanifest'"));
+writeFileSync(sw, readFileSync(sw, 'utf8').replace("'manifest.webmanifest'", "'assets/connect.js?v=14', 'assets/api.js?v=14', 'manifest.webmanifest'"));
 console.log('built', docs);

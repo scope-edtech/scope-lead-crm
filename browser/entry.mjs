@@ -41,9 +41,29 @@ const COOKIE_KEY = 'crm_cookie';
 const reply = (body, status) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const realFetch = window.fetch.bind(window);
 
+// When the site is built with a server address (browser/api-url.txt), every /api/* call goes to that server,
+// which holds the GitHub token. Then no browser needs the connect screen: the plain link and a password are enough.
+const REMOTE = typeof __CRM_API__ === 'string' ? __CRM_API__.replace(/\/+$/, '') : '';
+window.CRM_REMOTE = !!REMOTE;
+async function remote(url, init) {
+  const headers = { ...(init.headers || {}) };
+  const cookie = localStorage.getItem(COOKIE_KEY);
+  if (cookie) headers['x-crm-cookie'] = cookie;
+  let res;
+  try { res = await realFetch(REMOTE + '/api/' + url.pathname.split('/api/').pop() + url.search, { ...init, headers, credentials: 'omit' }); }
+  catch { return reply({ error: 'Could not reach the CRM server. Check your internet connection.' }, 503); }
+  const set = res.headers.get('x-crm-set-cookie');
+  if (set) {
+    const [pair] = set.split(';'), [name, value] = [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)];
+    if (!value || /Max-Age=0/i.test(set)) localStorage.removeItem(COOKIE_KEY); else localStorage.setItem(COOKIE_KEY, `${name}=${value}`);
+  }
+  return res;
+}
+
 window.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url, location.href);
   if (url.origin !== location.origin || !/^\/(?:.*\/)?api\//.test(url.pathname)) return realFetch(input, init);
+  if (REMOTE) return remote(url, init);
   if (!conf) return reply({ error: 'Not connected to the data repo yet.' }, 503);
 
   const headers = new Map(Object.entries(init.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));

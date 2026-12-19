@@ -71,6 +71,7 @@
   };
 
   window.addEventListener('DOMContentLoaded', () => {
+    if (window.CRM_REMOTE) return; // the server holds the connection: nothing to set up in the browser
     if (!load()) { open(true); return; }
     const auth = document.getElementById('auth');
     if (auth) {

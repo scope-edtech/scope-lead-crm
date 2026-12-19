@@ -1,6 +1,6 @@
 // Builds the GitHub Pages site into ../docs: the same app, with the API running in the browser.
 import { build } from 'esbuild';
-import { cpSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -17,9 +17,9 @@ await build({
   alias: { 'node:crypto': join(here, 'shims/node-crypto.mjs'), 'node:fs': join(here, 'shims/empty.mjs'), 'node:path': join(here, 'shims/empty.mjs') },
   nodePaths: [join(here, 'node_modules')],
   logLevel: 'warning',
+  define: { __CRM_API__: JSON.stringify(existsSync(join(here, 'api-url.txt')) ? readFileSync(join(here, 'api-url.txt'), 'utf8').trim() : '') },
 });
 // wire the in-browser API and the connect screen into the page
-import { readFileSync } from 'node:fs';
 cpSync(join(here, 'connect.js'), join(docs, 'assets', 'connect.js'));
 const idx = join(docs, 'index.html');
 writeFileSync(idx, readFileSync(idx, 'utf8').replace('<script src="assets/crm.js?v=13"></script>', '<script src="assets/api.js?v=13"></script>\n<script src="assets/connect.js?v=13"></script>\n<script src="assets/crm.js?v=13"></script>'));

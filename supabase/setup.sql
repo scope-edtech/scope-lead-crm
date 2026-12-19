@@ -21,6 +21,11 @@ create table if not exists public.crm_history (
 alter table public.crm_files enable row level security;
 alter table public.crm_history enable row level security;
 
+-- Newer Supabase projects no longer give the API roles access to new tables automatically.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table public.crm_files, public.crm_history to service_role;
+revoke all on table public.crm_files, public.crm_history from anon, authenticated;
+
 -- Save several records in one transaction. expected: {"path": "<sha>" | null} (null = must not exist yet).
 create or replace function public.crm_put_many(files jsonb, expected jsonb, message text)
 returns jsonb language plpgsql security definer set search_path = public as $$

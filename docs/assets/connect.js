@@ -13,7 +13,7 @@
       <h2>Connect to your data</h2>
       <p>This site has no server. Your leads, team and history are kept in a <b>private GitHub repo</b>, read and written from this browser. Enter the details once per device.</p>
       <form id="cf">
-        <label class="field">Data repo (private), e.g. owner/scope-crm-data<input type="text" name="repo" required value="${esc(c.repo)}" placeholder="owner/scope-crm-data"></label>
+        <label class="field">Data repo (private), e.g. owner/scope-crm-data<input type="text" name="repo" required value="${esc(c.repo || 'scope-edtech/scope-crm-data')}" placeholder="owner/scope-crm-data"></label>
         <label class="field">GitHub token (fine-grained, Contents: read and write, on that repo only)<input type="password" name="token" required autocomplete="off" value="${esc(c.token)}"></label>
         <details><summary class="small">Lead sheets (leave empty to use the built-in list)</summary>
           <label class="field">One tab per line: sheet link or id | tab name | label<textarea name="sources" rows="4" style="font:inherit;font-size:13px" placeholder="https://docs.google.com/spreadsheets/d/…/edit | Sheet2 | Meta: Nashik internship">${esc(c.sources)}</textarea></label>

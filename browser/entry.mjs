@@ -22,7 +22,7 @@ try { conf = JSON.parse(localStorage.getItem('crm_conf') || 'null'); } catch { /
 if (conf?.token && conf?.repo) {
   Object.assign(process.env, {
     GITHUB_TOKEN: conf.token, DATA_REPO: conf.repo, DATA_BRANCH: conf.branch || 'main',
-    SHEET_SOURCES: JSON.stringify(parseSources(conf.sources).length ? parseSources(conf.sources) : DEFAULT_SOURCES), SHEET_GID: conf.sheetGid || '', SHEET_WRITE_TAB: 'Sheet2', SHEET_GVIZ: '1',
+    SHEET_SOURCES: JSON.stringify(parseSources(conf.sources).length ? parseSources(conf.sources) : DEFAULT_SOURCES), SHEET_GID: '', SHEET_WRITE_TAB: 'Sheet2', SHEET_GVIZ: '1',
     SETUP_CODE: conf.setupCode || '', SHEET_WRITE_URL: conf.writeUrl || '', SHEET_WRITE_SECRET: conf.writeSecret || '',
     APP_URL: location.origin + location.pathname.replace(/[^/]*$/, ''),
   });

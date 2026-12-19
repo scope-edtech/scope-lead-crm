@@ -6,7 +6,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const POLL_MS = 60000;
 
-  const S = { me: null, opt: null, leads: [], users: [], synced: 0, filter: { status: 'all', stage: '', owner: '', due: '', q: '' }, period: { year: '', month: '', day: '' }, selected: new Set(), drawer: null, dirty: false };
+  const S = { me: null, opt: null, leads: [], users: [], synced: 0, filter: { status: 'all', stage: '', owner: '', due: '', source: '', q: '' }, period: { year: '', month: '', day: '' }, selected: new Set(), drawer: null, dirty: false };
 
   const ICON = {
     today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -234,7 +234,7 @@
     const clr = $('[data-day-clear]', bar); if (clr) clr.onclick = () => { S.period = { year: '', month: '', day: '' }; S.selected.clear(); render(); };
     const on = $('button[aria-pressed="true"]', bar); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  const searchMatch = (l, q) => !q || [l.name, l.phone, l.city, l.qualification, l.owner_name, l.sub_status, l.status, l.no && '#' + l.no].join(' ').toLowerCase().includes(q);
+  const searchMatch = (l, q) => !q || [l.name, l.phone, l.city, l.email, l.source, l.qualification, l.owner_name, l.sub_status, l.status, l.no && '#' + l.no].join(' ').toLowerCase().includes(q);
 
   // ---------- speed to lead ----------
   // Clock starts when the lead arrives, or when it was given to its current BDE if that was later.
@@ -294,6 +294,7 @@
     return S.leads.filter((l) => (f.status === 'all' || (f.status === 'none' ? !l.status : l.status === f.status))
       && (!f.stage || (f.stage === 'none' ? !l.sub_status : l.sub_status === f.stage))
       && (!f.owner || (f.owner === 'none' ? !l.owner : l.owner === f.owner))
+      && (!f.source || l.source === f.source)
       && (!f.due || (f.due === 'new' ? isNew(l) : f.due === 'unset' ? dueState(l) === 'none' && !CLOSED.has(l.sub_status) && l.status !== 'Junk' : dueState(l) === f.due))
       && inScope(l) && searchMatch(l, q));
   }
@@ -303,13 +304,15 @@
     const owners = isAdmin() ? [...new Map(S.leads.filter((l) => l.owner).map((l) => [l.owner, l.owner_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])) : [];
     const segs = [['all', 'All', S.leads.length], ['Warm', 'Warm', cnt((l) => l.status === 'Warm')], ['Cold', 'Cold', cnt((l) => l.status === 'Cold')], ['Junk', 'Junk', cnt((l) => l.status === 'Junk')], ['none', 'Not updated', cnt((l) => !l.status)]];
     const list = filtered().sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+    const sources = [...new Set(S.leads.map((l) => l.source).filter(Boolean))].sort();
     $('#view').innerHTML = `
       <div class="bar">
         <div class="seg" id="seg-status">${segs.map(([v, t, n]) => `<button data-v="${v}" aria-pressed="${f.status === v}">${t}<span class="n">${n}</span></button>`).join('')}</div>
         <select id="f-stage" aria-label="Stage"><option value="">All stages</option>${S.opt.subs.map((s) => `<option ${f.stage === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}<option value="none" ${f.stage === 'none' ? 'selected' : ''}>No stage</option></select>
         <select id="f-due" aria-label="Follow-up"><option value="">Any follow-up</option>${[['over', 'Overdue'], ['today', 'Due today'], ['soon', 'Next 7 days'], ['unset', 'No follow-up set'], ['new', 'New, not contacted']].map(([v, t]) => `<option value="${v}" ${f.due === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
         ${isAdmin() ? `<select id="f-owner" aria-label="Owner"><option value="">All owners</option>${owners.map(([id, n]) => `<option value="${esc(id)}" ${f.owner === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="none" ${f.owner === 'none' ? 'selected' : ''}>Unassigned</option></select>` : ''}
-        ${f.stage || f.due || f.owner || f.status !== 'all' ? '<button class="ghost sm" id="f-clear">Clear filters</button>' : ''}
+        ${sources.length > 1 ? `<select id="f-source" aria-label="Source"><option value="">All sources</option>${sources.map((s) => `<option ${f.source === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
+        ${f.stage || f.due || f.owner || f.source || f.status !== 'all' ? '<button class="ghost sm" id="f-clear">Clear filters</button>' : ''}
         <span class="muted small" style="margin-left:auto">${list.length} lead(s)</span>
       </div>
       <div id="bulk"></div>
@@ -318,7 +321,8 @@
     $('#f-stage').onchange = (e) => { f.stage = e.target.value; vLeads(); };
     $('#f-due').onchange = (e) => { f.due = e.target.value; vLeads(); };
     if ($('#f-owner')) $('#f-owner').onchange = (e) => { f.owner = e.target.value; vLeads(); };
-    if ($('#f-clear')) $('#f-clear').onclick = () => { Object.assign(f, { status: 'all', stage: '', owner: '', due: '' }); vLeads(); };
+    if ($('#f-source')) $('#f-source').onchange = (e) => { f.source = e.target.value; vLeads(); };
+    if ($('#f-clear')) $('#f-clear').onclick = () => { Object.assign(f, { status: 'all', stage: '', owner: '', due: '', source: '' }); vLeads(); };
     wireTable($('#view')); renderBulk();
   }
   function renderBulk() {
@@ -487,6 +491,7 @@
     card.innerHTML = `<div class="card-head"><div><h3>Google Sheet sync</h3><p>Edits made in the sheet (Handled by, Status, Sub status, Call Remarks) come into the CRM within about a minute. CRM updates are written back to the sheet when the sheet connection is set up.</p></div><button class="ghost" id="sync-now">Sync now</button></div>
       <ul class="sync-list">
         ${line(!!s.last_sync_at, s.last_sync_at ? `Sheet → CRM: last checked ${esc(rel(s.last_sync_at))}` : 'Sheet → CRM: not checked yet on this server')}
+        ${(s.source_errors || []).map((m) => line(false, esc(m))).join('')}
         ${line(s.write_configured, s.write_configured ? 'CRM → Sheet: connected' : 'CRM → Sheet: not set up yet (add SHEET_WRITE_URL and SHEET_WRITE_SECRET in Netlify; steps in the README)')}
         ${s.queued ? line(false, `${s.queued} lead update(s) waiting to be copied to the sheet; retried automatically`) : ''}
         ${s.error ? line(false, `Last problem: ${esc(s.error)}`) : ''}
@@ -561,7 +566,7 @@
         ${l.sheet_pending ? '<p class="sync-note">Waiting to copy this lead\'s latest update to the Google Sheet. It is retried automatically.</p>' : ''}
         <div class="contact">${tel ? `<a class="btn" href="tel:${esc(tel)}">${svg('phone')}Call ${esc(l.phone)}</a><a class="ghost" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${svg('chat')}WhatsApp</a>` : '<span class="muted">No phone number</span>'}
           <span style="margin-left:auto">${dueBadge(l)}</span></div>
-        <dl class="facts">${fact('City', l.city)}${fact('Qualification', l.qualification)}${fact('Offline in Nashik?', l.offline)}${fact('Platform', l.platform)}${fact('Ad', l.ad)}${fact('Owner', l.owner_name || 'Unassigned')}</dl>
+        <dl class="facts">${fact('Source', l.source)}${l.email ? fact('Email', l.email) : ''}${fact('City', l.city)}${fact('Qualification', l.qualification)}${fact(l.platform === 'Website' ? 'Study mode' : 'Offline in Nashik?', l.offline)}${fact(l.platform === 'Website' ? 'Course' : 'Platform', l.platform === 'Website' ? l.campaign : l.platform)}${fact(l.platform === 'Website' ? 'Form' : 'Ad', l.ad)}${fact('Owner', l.owner_name || 'Unassigned')}</dl>
         ${isAdmin() ? `<div class="row2"><label class="field">Assigned BDE<select id="d-owner"><option value="">Unassigned</option>${S.users.filter((u) => u.active && (u.role === 'bde' || u.id === l.owner)).map((u) => `<option value="${esc(u.id)}" ${l.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><div style="display:flex;align-items:flex-end"><button class="ghost" id="d-assign" disabled>Change owner</button></div></div>` : ''}
         <form class="log" id="log">
           <h3>Log activity</h3>

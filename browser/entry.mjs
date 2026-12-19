@@ -3,12 +3,26 @@
 // Any /api/* request the app makes is answered here instead of going to a server.
 import api from '../netlify/functions/api.mjs';
 
+// The lead tabs read when the connect screen leaves "Lead sheets" empty.
+export const DEFAULT_SOURCES = [
+  { id: '19sfwXWZh2TPzLY3ocqdYyJ4igyZJIBjsXlURFvCeD6k', tab: 'Sheet2', label: 'Meta: Nashik internship (Nov)' },
+  { id: '19sfwXWZh2TPzLY3ocqdYyJ4igyZJIBjsXlURFvCeD6k', tab: 'NASHIK INTERNSHIP FORM V2 (v3)', label: 'Meta: Nashik internship (Dec)' },
+  { id: '1HCR29u5u_nQXlHdgI4VXCtwhjHHAB1S9FuubSWwmN_0', tab: 'Sheet1', label: 'Website landing page' },
+];
+/** "Lead sheets" box: one tab per line, "sheet link or id | tab name | label" (label optional). */
+export function parseSources(text) {
+  return String(text || '').split('\n').map((line) => line.split('|').map((x) => x.trim())).filter(([a]) => a).map(([a, tab, label]) => {
+    const id = (a.match(/\/d\/([\w-]+)/) || [, a])[1], gid = (a.match(/[#&?]gid=(\d+)/) || [])[1];
+    return { id, ...(tab ? { tab } : gid ? { gid } : { tab: 'Sheet1' }), ...(label ? { label } : {}) };
+  });
+}
+
 let conf = null;
 try { conf = JSON.parse(localStorage.getItem('crm_conf') || 'null'); } catch { /* not connected */ }
 if (conf?.token && conf?.repo) {
   Object.assign(process.env, {
     GITHUB_TOKEN: conf.token, DATA_REPO: conf.repo, DATA_BRANCH: conf.branch || 'main',
-    SHEET_ID: conf.sheetId || '', SHEET_GID: conf.sheetGid || '0', SHEET_GVIZ: '1',
+    SHEET_SOURCES: JSON.stringify(parseSources(conf.sources).length ? parseSources(conf.sources) : DEFAULT_SOURCES), SHEET_GID: conf.sheetGid || '', SHEET_WRITE_TAB: 'Sheet2', SHEET_GVIZ: '1',
     SETUP_CODE: conf.setupCode || '', SHEET_WRITE_URL: conf.writeUrl || '', SHEET_WRITE_SECRET: conf.writeSecret || '',
     APP_URL: location.origin + location.pathname.replace(/[^/]*$/, ''),
   });

@@ -15,8 +15,10 @@
       <form id="cf">
         <label class="field">Data repo (private), e.g. owner/scope-crm-data<input type="text" name="repo" required value="${esc(c.repo)}" placeholder="owner/scope-crm-data"></label>
         <label class="field">GitHub token (fine-grained, Contents: read and write, on that repo only)<input type="password" name="token" required autocomplete="off" value="${esc(c.token)}"></label>
-        <label class="field">Google Sheet ID<input type="text" name="sheetId" value="${esc(c.sheetId)}"></label>
-        <label class="field">Sheet tab id (gid)<input type="text" name="sheetGid" value="${esc(c.sheetGid || '0')}"></label>
+        <details><summary class="small">Lead sheets (leave empty to use the built-in list)</summary>
+          <label class="field">One tab per line: sheet link or id | tab name | label<textarea name="sources" rows="4" style="font:inherit;font-size:13px" placeholder="https://docs.google.com/spreadsheets/d/…/edit | Sheet2 | Meta: Nashik internship">${esc(c.sources)}</textarea></label>
+          <p class="small muted">Built in: Job Guarantee Leads → Sheet2 and NASHIK INTERNSHIP FORM V2 (v3); Scope Landing Page Leads → Sheet1. Each sheet must be shared as "Anyone with the link can view".</p>
+        </details>
         <label class="field">Setup code (for creating or resetting the first admin; make one up)<input type="password" name="setupCode" autocomplete="off" value="${esc(c.setupCode)}"></label>
         <details><summary class="small">Write changes back to the sheet (optional)</summary>
           <label class="field">Apps Script web app URL<input type="text" name="writeUrl" value="${esc(c.writeUrl)}"></label>

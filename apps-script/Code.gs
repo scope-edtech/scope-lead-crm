@@ -6,7 +6,7 @@
  * Deploy > New deployment > Web app: Execute as "Me", Who has access "Anyone". Copy the Web app URL
  * into Netlify as SHEET_WRITE_URL.
  *
- * The CRM sends: { secret, gid, updates: [{ id, owner, status, sub_status, remark }] }
+ * The CRM sends: { secret, gid, tab, updates: [{ id, owner, status, sub_status, remark }] }
  * For each lead (matched on the "id" column) it sets "Handled by", "Status" and "Sub status",
  * and puts the remark in the first empty "Call Remark" column (or adds it to the last one).
  * It only ever changes those columns, and only on rows whose id it was given.
@@ -22,6 +22,7 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = null;
     if (body.gid) ss.getSheets().forEach(function (s) { if (String(s.getSheetId()) === String(body.gid)) sheet = s; });
+    if (!sheet && body.tab) sheet = ss.getSheetByName(String(body.tab));
     if (!sheet) sheet = ss.getSheetByName('Sheet2');
     if (!sheet) return reply_({ error: 'lead tab not found' });
 

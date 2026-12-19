@@ -35,6 +35,18 @@ The sheet is only for intake. After the one-time import, update leads in the CRM
 
 Click any lead to call or WhatsApp it, log what happened, change status and stage, set the next follow-up, and see its full history.
 
+## Lead sources
+
+The CRM reads new leads from several Google Sheet tabs at once (`SHEET_SOURCES`, a JSON list of `{ "id": "<sheet id>", "tab": "<tab name>", "label": "<shown in the CRM>" }`). The GitHub Pages build has these built in, and they can be changed per device under **Connection settings → Lead sheets**:
+
+| Sheet | Tab | Shown as |
+| --- | --- | --- |
+| Job Guarantee Leads | Sheet2 | Meta: Nashik internship (Nov) |
+| Job Guarantee Leads | NASHIK INTERNSHIP FORM V2 (v3) | Meta: Nashik internship (Dec) |
+| Scope Landing Page Leads | Sheet1 | Website landing page |
+
+Meta lead-form tabs and the website form are recognised from their header row. Website rows with no real mobile number (test rows) are skipped. Every sheet must be shared as "Anyone with the link can view". The Leads page has a **Source** filter. Write-back to the sheet (below) only applies to the tab with "Handled by" / "Status" columns (Sheet2).
+
 ## Two-way sync with the Google Sheet
 
 - **Sheet → CRM (automatic):** about every minute the CRM re-reads Sheet 2. If "Handled by", "Status", "Sub status" or a "Call Remark" changed in the sheet, the lead is updated in the CRM and its history shows "Updated in the Google Sheet". A "Handled by" name must match an active BDE's first name; otherwise the owner is left as is and a note says why.

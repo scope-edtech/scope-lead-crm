@@ -1,6 +1,6 @@
 // Scope CRM API: one function serving every /api/* route.
 import { getStore, Conflict } from '../lib/store.mjs';
-import { readSheet } from '../lib/sheet.mjs';
+import { readSheet, sourceErrors } from '../lib/sheet.mjs';
 import { snapshotFromSheet, sameSnap, writeConfigured, writeRows, remarkText } from '../lib/sheetsync.mjs';
 import { hashPassword, checkPassword, signSession, readSession, randomToken, sha256, safeEqual, passwordProblem } from '../lib/auth.mjs';
 
@@ -91,7 +91,7 @@ function view(base, file, no, names, start = null) {
   const work = acts.filter((a) => TYPES[a.type]);
   const last = work[work.length - 1];
   return {
-    id: base.id, no, name: base.name || '', phone: base.phone || '', city: base.city || '', qualification: base.qualification || '', offline: base.offline || '', platform: base.platform || '',
+    id: base.id, no, name: base.name || '', phone: base.phone || '', city: base.city || '', qualification: base.qualification || '', offline: base.offline || '', platform: base.platform || '', email: base.email || '', source: base.source || 'Meta lead form',
     campaign: base.campaign || '', adset: base.adset || '', ad: base.ad || '', form: base.form || '', created: base.created || null, date: base.date || '', time: base.time || '', hour: base.hour ?? null,
     owner: d.owner || null, owner_name: d.owner ? names.get(d.owner) || d.owner : null,
     status: d.status || '', sub_status: d.sub_status || '', next_followup: d.next_followup || null,
@@ -448,13 +448,13 @@ async function route(req, path, method) {
   if (a === 'sync' && method === 'GET') {
     needAdmin();
     const files = await loadFiles();
-    return json({ write_configured: writeConfigured(), last_sync_at: syncState.ok_at, error: syncState.error, queued: [...files.values()].filter((f) => f.data.sheet_pending).length });
+    return json({ write_configured: writeConfigured(), last_sync_at: syncState.ok_at, error: syncState.error, source_errors: [...sourceErrors.values()], queued: [...files.values()].filter((f) => f.data.sheet_pending).length });
   }
   if (a === 'sync' && method === 'POST') {
     needAdmin();
     await syncSheet({ force: true });
     const files = await loadFiles();
-    return json({ write_configured: writeConfigured(), last_sync_at: syncState.ok_at, error: syncState.error, queued: [...files.values()].filter((f) => f.data.sheet_pending).length });
+    return json({ write_configured: writeConfigured(), last_sync_at: syncState.ok_at, error: syncState.error, source_errors: [...sourceErrors.values()], queued: [...files.values()].filter((f) => f.data.sheet_pending).length });
   }
 
   // --- team activity feed (admin)

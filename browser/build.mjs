@@ -22,7 +22,7 @@ await build({
 import { readFileSync } from 'node:fs';
 cpSync(join(here, 'connect.js'), join(docs, 'assets', 'connect.js'));
 const idx = join(docs, 'index.html');
-writeFileSync(idx, readFileSync(idx, 'utf8').replace('<script src="assets/crm.js?v=11"></script>', '<script src="assets/api.js?v=11"></script>\n<script src="assets/connect.js?v=11"></script>\n<script src="assets/crm.js?v=11"></script>'));
+writeFileSync(idx, readFileSync(idx, 'utf8').replace('<script src="assets/crm.js?v=12"></script>', '<script src="assets/api.js?v=12"></script>\n<script src="assets/connect.js?v=12"></script>\n<script src="assets/crm.js?v=12"></script>'));
 const sw = join(docs, 'sw.js');
-writeFileSync(sw, readFileSync(sw, 'utf8').replace("'manifest.webmanifest'", "'assets/connect.js?v=11', 'assets/api.js?v=11', 'manifest.webmanifest'"));
+writeFileSync(sw, readFileSync(sw, 'utf8').replace("'manifest.webmanifest'", "'assets/connect.js?v=12', 'assets/api.js?v=12', 'manifest.webmanifest'"));
 console.log('built', docs);

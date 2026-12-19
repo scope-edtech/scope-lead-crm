@@ -1,6 +1,7 @@
 // Vercel: runs the CRM API (netlify/functions/api.mjs) as a server, for the GitHub Pages site.
 // The GitHub token lives here, in Vercel's environment variables, never in the browser.
-//   GITHUB_TOKEN  (required) fine-grained token, Contents: read and write on the data repo
+//   SUPABASE_URL, SUPABASE_SERVICE_KEY  where the data lives (run supabase/setup.sql in Supabase once)
+//   GITHUB_TOKEN  optional: on first use an empty Supabase copies users, settings and leads from DATA_REPO
 //   DATA_REPO     default scope-edtech/scope-crm-data
 //   SETUP_CODE    code for resetting the super admin's password
 //   SHEET_SOURCES optional, see netlify/lib/sheet.mjs; default: the three lead tabs below

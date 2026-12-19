@@ -35,6 +35,13 @@ The sheet is only for intake. After the one-time import, update leads in the CRM
 
 Click any lead to call or WhatsApp it, log what happened, change status and stage, set the next follow-up, and see its full history.
 
+## Hosting: GitHub Pages site + Vercel server + Supabase database
+
+- **Site:** GitHub Pages serves `docs/` from the `github-pages` branch (built by `browser/build.mjs`). When `browser/api-url.txt` holds the Vercel address, every `/api/*` call goes there and nobody needs the connect screen.
+- **Server:** Vercel runs `api/index.js` (the same API as `netlify/functions/api.mjs`). Production branch: `github-pages`.
+- **Data:** Supabase table `crm_files` (one row per user list, settings and lead) and `crm_history` (one row per save). Run [`supabase/setup.sql`](supabase/setup.sql) once in the Supabase SQL editor.
+- **Vercel environment variables:** `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (the service_role secret, never put it in the site), `SETUP_CODE`, and optionally `GITHUB_TOKEN`: on first use an empty Supabase copies everything from the GitHub data repo once.
+
 ## Lead sources
 
 The CRM reads new leads from several Google Sheet tabs at once (`SHEET_SOURCES`, a JSON list of `{ "id": "<sheet id>", "tab": "<tab name>", "label": "<shown in the CRM>" }`). The GitHub Pages build has these built in, and they can be changed per device under **Connection settings → Lead sheets**:

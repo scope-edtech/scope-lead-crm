@@ -91,7 +91,7 @@ function view(base, file, no, names, start = null) {
   const work = acts.filter((a) => TYPES[a.type]);
   const last = work[work.length - 1];
   return {
-    id: base.id, no, name: base.name || '', phone: base.phone || '', city: base.city || '', qualification: base.qualification || '', offline: base.offline || '', platform: base.platform || '', email: base.email || '', source: base.source || 'Meta lead form',
+    id: base.id, no, name: base.name || '', phone: base.phone || '', city: base.city || '', qualification: base.qualification || '', offline: base.offline || '', platform: base.platform || '', email: base.email || '', page_url: base.page_url || '', source: base.source || 'Meta lead form',
     campaign: base.campaign || '', adset: base.adset || '', ad: base.ad || '', form: base.form || '', created: base.created || null, date: base.date || '', time: base.time || '', hour: base.hour ?? null,
     owner: d.owner || null, owner_name: d.owner ? names.get(d.owner) || d.owner : null,
     status: d.status || '', sub_status: d.sub_status || '', next_followup: d.next_followup || null,

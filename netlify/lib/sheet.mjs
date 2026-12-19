@@ -97,7 +97,7 @@ function webLeads(header, table, src) {
       id: `web:${ts}:${digits}`, created: new Date(ts).toISOString(), ...ist(ts),
       name: get(cells, 'name'), phone, email: get(cells, 'email'), city: 'Unknown',
       qualification: get(cells, 'qual') || 'Unknown', offline: get(cells, 'mode') || 'Unknown', platform: 'Website', source: src.label || 'Website form',
-      campaign: get(cells, 'course'), adset: '', ad: get(cells, 'place'), form: page,
+      campaign: get(cells, 'course'), adset: '', ad: get(cells, 'place'), form: page, page_url: get(cells, 'url'),
     });
   }
   return out.sort((a, b) => a.created.localeCompare(b.created));

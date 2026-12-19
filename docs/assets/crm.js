@@ -234,7 +234,7 @@
     const clr = $('[data-day-clear]', bar); if (clr) clr.onclick = () => { S.period = { year: '', month: '', day: '' }; S.selected.clear(); render(); };
     const on = $('button[aria-pressed="true"]', bar); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  const searchMatch = (l, q) => !q || [l.name, l.phone, l.city, l.email, l.source, l.qualification, l.owner_name, l.sub_status, l.status, l.no && '#' + l.no].join(' ').toLowerCase().includes(q);
+  const searchMatch = (l, q) => !q || [l.name, l.phone, l.city, l.email, l.source, l.form, l.qualification, l.owner_name, l.sub_status, l.status, l.no && '#' + l.no].join(' ').toLowerCase().includes(q);
 
   // ---------- speed to lead ----------
   // Clock starts when the lead arrives, or when it was given to its current BDE if that was later.
@@ -566,7 +566,7 @@
         ${l.sheet_pending ? '<p class="sync-note">Waiting to copy this lead\'s latest update to the Google Sheet. It is retried automatically.</p>' : ''}
         <div class="contact">${tel ? `<a class="btn" href="tel:${esc(tel)}">${svg('phone')}Call ${esc(l.phone)}</a><a class="ghost" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${svg('chat')}WhatsApp</a>` : '<span class="muted">No phone number</span>'}
           <span style="margin-left:auto">${dueBadge(l)}</span></div>
-        <dl class="facts">${fact('Source', l.source)}${l.email ? fact('Email', l.email) : ''}${fact('City', l.city)}${fact('Qualification', l.qualification)}${fact(l.platform === 'Website' ? 'Study mode' : 'Offline in Nashik?', l.offline)}${fact(l.platform === 'Website' ? 'Course' : 'Platform', l.platform === 'Website' ? l.campaign : l.platform)}${fact(l.platform === 'Website' ? 'Form' : 'Ad', l.ad)}${fact('Owner', l.owner_name || 'Unassigned')}</dl>
+        <dl class="facts">${fact('Source', l.source)}${l.email ? fact('Email', l.email) : ''}${fact('City', l.city)}${fact('Qualification', l.qualification)}${fact(l.platform === 'Website' ? 'Study mode' : 'Offline in Nashik?', l.offline)}${fact(l.platform === 'Website' ? 'Course' : 'Platform', l.platform === 'Website' ? l.campaign : l.platform)}${fact(l.platform === 'Website' ? 'Form' : 'Ad', l.ad)}${/^https?:\/\//.test(l.page_url || '') ? `<div><dt>Landing page</dt><dd title="${esc(l.page_url)}"><a href="${esc(l.page_url)}" target="_blank" rel="noopener">${esc(l.form || l.page_url)}</a></dd></div>` : ''}${fact('Owner', l.owner_name || 'Unassigned')}</dl>
         ${isAdmin() ? `<div class="row2"><label class="field">Assigned BDE<select id="d-owner"><option value="">Unassigned</option>${S.users.filter((u) => u.active && (u.role === 'bde' || u.id === l.owner)).map((u) => `<option value="${esc(u.id)}" ${l.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><div style="display:flex;align-items:flex-end"><button class="ghost" id="d-assign" disabled>Change owner</button></div></div>` : ''}
         <form class="log" id="log">
           <h3>Log activity</h3>
